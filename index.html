@@ -1,0 +1,103 @@
+<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes"><title>WORD MISSION</title><style>
+:root{--bg:#0f1b2d;--card:#e8e2d0;--ink:#1b2333;--line:#31476b;--gold:#e5b84b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#eef2f8;font:16px system-ui,sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+main{max-width:620px;margin:auto;padding:12px 8px}h1{letter-spacing:.12em;text-align:center;color:var(--gold)}
+button{font:inherit;min-height:48px;border:1px solid var(--line);border-radius:10px;background:#1d2f4d;color:inherit;cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:3px solid var(--gold)}.wide{display:block;width:100%;margin:10px 0}
+header{display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px}header b{color:var(--gold)}
+.hint{text-align:center;border-block:1px dashed var(--gold);margin:10px 0;padding:8px}.hint strong{display:block;font-size:clamp(1.3rem,7vw,2rem);overflow-wrap:anywhere}
+.grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
+.c{aspect-ratio:1/1.05;padding:2px;background:var(--card);color:var(--ink);font-weight:700;font-size:clamp(.55rem,2.5vw,.85rem);overflow-wrap:anywhere;hyphens:auto;border-bottom:4px solid #a89f86}
+.c:disabled{opacity:1;cursor:default;animation:f .3s}@keyframes f{from{transform:rotateY(90deg)}}
+.t{background:#24784a;color:#fff}.n{background:#8c8774;color:#fff}.f{background:#a95a1c;color:#fff}.g{background:#a3202c;color:#fff}.miss{outline:3px dashed #24784a}
+progress{width:100%;accent-color:var(--gold)}.row{display:flex;gap:8px}.row>*{flex:1}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}.still *{animation:none!important}
+</style></head><body>
+<main id="app">Lade Missionen …</main>
+<script>
+const Store={key:'wordMission.v1',
+ fresh:()=>({level:1,total:0,won:0,lost:0,best:0,played:0,endlessBest:0,daily:{},games:{},recent:[],runs:{score:0,level:1},settings:{sound:true,motion:true}}),
+ load(){try{return{...this.fresh(),...JSON.parse(localStorage.getItem(this.key))}}catch(e){return this.fresh()}},
+ save(d){try{localStorage.setItem(this.key,JSON.stringify(d))}catch(e){}}};
+
+function score(g){const tier=Gen.tier(g.level);let p=g.hits*100-g.errors*50;
+ if(g.won){p+=tier*100;if(!g.errors)p+=200;if(g.taps<=g.need+1)p+=100}
+ return Math.max(0,p)}
+
+const Gen={data:null,
+ tier:l=>l<=5?0:l<=15?1:l<=30?2:l<=50?3:4,
+ count(l,r){const t=this.tier(l);return t<3?t+2:t==3?4+(r()<.5?1:0):5},
+ shuffle(a,r){a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a},
+ create(level,r=Math.random,recent=[]){
+  const all=Object.entries(this.data).flatMap(([cat,list])=>list.map((m,i)=>({cat,hint:m[0],words:m.slice(1),diff:i<4?0:i<7?1:2})));
+  const t=this.tier(level),diff=t<2?0:t<4?1:2;
+  let pool=all.filter(m=>m.diff===diff&&!recent.includes(m.hint));
+  if(!pool.length)pool=all.filter(m=>m.diff===diff);
+  const m=pool[Math.floor(r()*pool.length)],need=this.count(level,r);
+  const solution=this.shuffle(m.words,r).slice(0,need);
+  const used=new Set([m.hint,...m.words]);
+  const others=this.shuffle([...new Set(all.filter(x=>x.cat!==m.cat).flatMap(x=>x.words))].filter(w=>!used.has(w)),r).slice(0,25-need);
+  const half=Math.ceil((others.length-3)/2);
+  const cards=[...solution.map(w=>({w,type:'t'})),...others.map((w,i)=>({w,type:i<3?'g':i<3+half?'n':'f'}))];
+  return{hint:m.hint,need,level,cards:this.shuffle(cards,r)}}};
+
+const Daily={
+ today(){const d=new Date();return[d.getFullYear(),d.getMonth()+1,d.getDate()].map(n=>String(n).padStart(2,'0')).join('-')},
+ rng(s){let a=2166136261;for(const c of s)a=Math.imul(a^c.charCodeAt(0),16777619);
+  return()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t^=t+Math.imul(t^t>>>7,61|t);return((t^t>>>14)>>>0)/4294967296}},
+ create(day){return Gen.create(20,this.rng(day))}};
+
+const Game={
+ start(mode,m){return{...m,mode,hits:0,errors:0,taps:0,time:0,open:[],done:false,won:false,day:Daily.today()}},
+ pick(g,i){if(g.done||g.open.includes(i))return null;const c=g.cards[i];g.open.push(i);g.taps++;
+  if(c.type==='t')g.hits++;else g.errors=Math.min(3,g.errors+(c.type==='g'?2:1));
+  if(g.hits===g.need){g.done=g.won=true}else if(g.errors>=3)g.done=true;
+  return c.type}};
+
+const $=document.getElementById('app');let S=Store.load(),G=null,audio;
+const save=()=>Store.save(S);
+function view(h){$.innerHTML=h;document.body.classList.toggle('still',!S.settings.motion);scrollTo(0,0)}
+const btn=(a,t)=>`<button class="wide" data-a="${a}">${t}</button>`;
+const back=btn('menu','Zum Hauptmenü');
+function beep(f){if(!S.settings.sound)return;try{audio=audio||new(window.AudioContext||window.webkitAudioContext)();audio.resume();const o=audio.createOscillator(),v=audio.createGain();o.frequency.value=f;v.gain.value=.06;o.connect(v).connect(audio.destination);o.start();o.stop(audio.currentTime+.12)}catch(e){}}
+function menu(){G=null;view(`<h1>WORD MISSION</h1><p style="text-align:center">Agent, Level ${S.level} wartet.</p>${btn('campaign','Mission starten')}${btn('daily','Tagesmission')}${btn('endless','Endlosmodus')}${btn('stats','Meine Statistiken')}${btn('rules','Spielregeln')}${btn('settings','Einstellungen')}`)}
+function play(mode){const day=Daily.today();
+ if(mode==='daily'&&S.daily[day]){G=S.daily[day];return draw()}
+ let g=S.games[mode];if(g&&mode==='daily'&&g.day!==day)g=null;
+ if(!g){const level=mode==='campaign'?S.level:S.runs.level;
+  const m=mode==='daily'?Daily.create(day):Gen.create(level,Math.random,S.recent);
+  if(mode!=='daily')S.recent=[m.hint,...S.recent].slice(0,12);
+  g=Game.start(mode,m);S.games[mode]=g;save()}
+ G=g;draw()}
+const points=()=>G.done?G.points:score(G);
+function draw(){const g=G,name={campaign:'Level '+g.level,daily:'Tagesmission',endless:'Endlos '+g.level}[g.mode];
+ view(`<header><b>WORD MISSION</b><span>${name}</span><span>${points()} Punkte</span><span aria-label="Verbleibende Leben">${'♥'.repeat(3-g.errors)}${'♡'.repeat(g.errors)}</span></header>
+ <div class="hint">Geheimer Hinweis<strong>${g.hint}</strong>Gesucht: ${g.need} Begriffe</div>
+ <div class="grid" lang="de">${g.cards.map((c,i)=>{const o=g.open.includes(i);return`<button class="c ${o?c.type:g.done&&c.type==='t'?'miss':''}" data-i="${i}" ${o||g.done?'disabled':''}>${c.w}</button>`}).join('')}</div>
+ <p>Gefunden: ${g.hits}/${g.need}</p><progress max="${g.need}" value="${g.hits}"></progress>
+ ${g.done?result():`<div class="row"><button data-a="restart">Neustart</button><button data-a="menu">Menü</button></div>`}`)}
+function result(){const g=G;return`<div class="hint" role="status"><strong>${g.won?'Mission gewonnen':'Mission verloren'}</strong>${g.points} Punkte, ${g.hits} Treffer, ${g.errors} Fehlversuche<br>Zeit: ${g.time} s. Bestleistung: ${S.best} Punkte</div>${g.mode==='daily'?'':btn('next','Nächste Mission')}${back}`}
+function finish(){const g=G;g.points=score(g);S.played++;S.total+=g.points;g.won?S.won++:S.lost++;S.best=Math.max(S.best,g.points);
+ if(g.mode==='campaign'&&g.won)S.level++;
+ if(g.mode==='endless'){S.runs.score+=g.points;S.endlessBest=Math.max(S.endlessBest,S.runs.score);g.won?S.runs.level++:S.runs={score:0,level:1}}
+ if(g.mode==='daily')S.daily[g.day]=g;
+ delete S.games[g.mode]}
+const pages={
+ rules:()=>`<h1>Regeln</h1><p>Finde unter 25 Karten die Begriffe, die zum Hinweis passen.</p><p>Grün: Treffer. Grau (neutral) und Orange (Fehlbegriff): 1 Fehlversuch. Rot (gefährlich): 2 Fehlversuche. Bei 3 Fehlversuchen ist die Mission verloren.</p><p>Punkte: 100 je Treffer, minus 50 je Fehlversuch. Bei Sieg: 100 je Schwierigkeitsstufe, 200 ohne Fehler, 100 bei höchstens einem Zug mehr als nötig.</p><p>Die Tagesmission ist für alle gleich und kann einmal pro Tag gespielt werden.</p>${back}`,
+ stats:()=>`<h1>Statistik</h1>${[['Aktuelles Level',S.level],['Gesamtpunkte',S.total],['Gespielt',S.played],['Gewonnen',S.won],['Verloren',S.lost],['Beste Mission',S.best],['Endlos-Highscore',S.endlessBest],['Tagesmission heute',S.daily[Daily.today()]?(S.daily[Daily.today()].won?'gewonnen':'verloren'):'offen']].map(x=>`<p>${x[0]}: <b>${x[1]}</b></p>`).join('')}${back}`,
+ settings:()=>`<h1>Einstellungen</h1>${btn('sound','Ton: '+(S.settings.sound?'an':'aus'))}${btn('motion','Animationen: '+(S.settings.motion?'an':'aus'))}${btn('reset','Spielstand löschen')}${back}`};
+let sure=false;
+$.onclick=e=>{const b=e.target.closest('button');if(!b)return;const a=b.dataset.a;
+ if(b.dataset.i){const t=Game.pick(G,+b.dataset.i);if(!t)return;beep(t==='t'?880:t==='g'?110:220);if(G.done)finish();save();return draw()}
+ if(a!=='reset')sure=false;
+ if(a==='menu')menu();else if(['campaign','daily','endless'].includes(a))play(a);
+ else if(a==='next')play(G.mode);
+ else if(a==='restart'){if(G.mode==='daily'){b.textContent='Tagesmission: nur ein Versuch';b.disabled=true;return}
+  if(G.taps){G.done=true;G.won=false;finish();save()}else delete S.games[G.mode];play(G.mode)}
+ else if(a==='sound'||a==='motion'){S.settings[a]=!S.settings[a];save();view(pages.settings())}
+ else if(a==='reset'){if(!sure){sure=true;b.textContent='Wirklich löschen? Nochmal tippen'}else{S=Store.fresh();save();menu()}}
+ else if(pages[a])view(pages[a]())};
+setInterval(()=>{if(G&&!G.done&&!document.hidden){G.time++;save()}},1000);
+Gen.data={"Tiere": [["BAUERNHOF", "KUH", "SCHWEIN", "HUHN", "ZIEGE", "ESEL"], ["SAFARI", "LÖWE", "ZEBRA", "GIRAFFE", "ELEFANT", "NASHORN"], ["INSEKT", "AMEISE", "BIENE", "WESPE", "KÄFER", "LIBELLE"], ["NAGETIER", "MAUS", "BIBER", "HAMSTER", "RATTE", "BIBERRATTE"], ["POLARGEBIET", "PINGUIN", "EISBÄR", "WALROSS", "ROBBE", "RENTIER"], ["REPTIL", "ECHSE", "NATTER", "KROKODIL", "LEGUAN", "GECKO"], ["VOGEL", "ADLER", "AMSEL", "SPECHT", "STORCH", "UHU"], ["TARNUNG", "CHAMÄLEON", "MOTTE", "FLUNDER", "TINTENFISCH", "STABHEUSCHRECKE"], ["SCHLAUHEIT", "FUCHS", "EULE", "RABE", "DELFIN", "KRAKE"], ["WINTERSCHLAF", "IGEL", "DACHS", "MURMELTIER", "FLEDERMAUS", "SIEBENSCHLÄFER"]], "Essen": [["OBST", "APFEL", "BIRNE", "KIRSCHE", "PFLAUME", "MANGO"], ["GEMÜSE", "KAROTTE", "GURKE", "BROKKOLI", "LAUCH", "SPINAT"], ["BÄCKEREI", "BROT", "BREZEL", "SEMMEL", "KIPFERL", "STRUDEL"], ["GETRÄNK", "SAFT", "KAFFEE", "TEE", "LIMONADE", "KAKAO"], ["GEWÜRZ", "PFEFFER", "ZIMT", "CURRY", "PAPRIKA", "NELKE"], ["MILCHPRODUKT", "KÄSE", "BUTTER", "JOGHURT", "QUARK", "SAHNE"], ["ITALIEN", "PIZZA", "PASTA", "RISOTTO", "PESTO", "TIRAMISU"], ["SCHÄRFE", "CHILI", "INGWER", "SENF", "KREN", "RETTICH"], ["GÄRUNG", "BIER", "WEIN", "HEFE", "SAUERKRAUT", "ESSIG"], ["FEST", "TORTE", "KEKS", "PUNSCH", "BRATEN", "LEBKUCHEN"]], "Haus": [["MÖBEL", "TISCH", "SESSEL", "SCHRANK", "REGAL", "SOFA"], ["KÜCHE", "HERD", "PFANNE", "TOPF", "SPÜLE", "TOASTER"], ["BADEZIMMER", "WANNE", "DUSCHE", "SEIFE", "HANDTUCH", "ZAHNBÜRSTE"], ["WERKZEUG", "HAMMER", "ZANGE", "SÄGE", "BOHRER", "FEILE"], ["SCHLAF", "BETT", "KISSEN", "DECKE", "PYJAMA", "WECKER"], ["BELEUCHTUNG", "LAMPE", "KERZE", "LATERNE", "LUSTER", "FACKEL"], ["PUTZEN", "BESEN", "EIMER", "LAPPEN", "SCHWAMM", "STAUBSAUGER"], ["ÖFFNUNG", "TÜR", "FENSTER", "LUKE", "TOR", "SCHLÜSSELLOCH"], ["SICHERHEIT", "SCHLOSS", "RIEGEL", "ALARM", "TRESOR", "ZAUN"], ["WÄRME", "OFEN", "HEIZUNG", "KAMIN", "TEPPICH", "WÄRMFLASCHE"]], "Verkehr": [["AUTO", "LENKRAD", "MOTOR", "REIFEN", "KUPPLUNG", "TANK"], ["EISENBAHN", "LOKOMOTIVE", "WAGGON", "GLEIS", "WEICHE", "SCHAFFNER"], ["FLUGHAFEN", "PILOT", "TERMINAL", "LANDEBAHN", "GEPÄCK", "TOWER"], ["FAHRRAD", "PEDAL", "SATTEL", "KLINGEL", "LENKER", "SPEICHE"], ["SCHIFF", "ANKER", "SEGEL", "RUDER", "KAPITÄN", "KOMBÜSE"], ["STRASSE", "AMPEL", "KREUZUNG", "TUNNEL", "GEHSTEIG", "KREISVERKEHR"], ["REISE", "KOFFER", "TICKET", "VISUM", "HOTEL", "LANDKARTE"], ["ORIENTIERUNG", "KOMPASS", "NAVI", "SCHILD", "LEUCHTTURM", "WEGWEISER"], ["GESCHWINDIGKEIT", "RAKETE", "TACHO", "SPRINTER", "RADAR", "RENNWAGEN"], ["ABSCHIED", "BAHNSTEIG", "WINKEN", "FÄHRE", "ABFLUG", "TASCHENTUCH"]], "Sport": [["FUSSBALL", "ELFMETER", "ABSEITS", "STÜRMER", "TORWART", "ECKBALL"], ["WINTERSPORT", "SKI", "RODEL", "SNOWBOARD", "BIATHLON", "EISLAUF"], ["TENNIS", "SCHLÄGER", "NETZ", "AUFSCHLAG", "SATZ", "VOLLEY"], ["TURNEN", "BARREN", "RECK", "MATTE", "SPAGAT", "SALTO"], ["KAMPFSPORT", "JUDO", "BOXEN", "KARATE", "RINGEN", "FECHTEN"], ["SIEG", "POKAL", "MEDAILLE", "PODEST", "LORBEER", "REKORD"], ["AUSDAUER", "MARATHON", "TRIATHLON", "JOGGEN", "RUDERN", "WANDERN"], ["SPIELREGEL", "PFIFF", "FOUL", "STRAFE", "SCHIEDSRICHTER", "SPERRE"], ["ZIEL", "SCHEIBE", "PFEIL", "BOGEN", "KEGEL", "DART"], ["TRAINING", "HANTEL", "PULS", "COACH", "SCHWEISS", "AUFWÄRMEN"]], "Musik": [["INSTRUMENT", "GEIGE", "FLÖTE", "TROMMEL", "HARFE", "TROMPETE"], ["KONZERT", "BÜHNE", "PUBLIKUM", "APPLAUS", "ZUGABE", "DIRIGENT"], ["GESANG", "CHOR", "ARIE", "REFRAIN", "SOPRAN", "STROPHE"], ["TANZ", "WALZER", "TANGO", "POLKA", "BALLETT", "SALSA"], ["NOTATION", "NOTE", "PAUSE", "VIOLINSCHLÜSSEL", "TAKT", "PARTITUR"], ["JAZZ", "SAXOFON", "SWING", "BLUES", "SOLO", "IMPROVISATION"], ["AUFNAHME", "MIKROFON", "STUDIO", "KOPFHÖRER", "ALBUM", "VERSTÄRKER"], ["OPER", "LIBRETTO", "TENOR", "OUVERTÜRE", "LOGE", "PRIMADONNA"], ["KLANG", "ECHO", "BASS", "AKKORD", "MELODIE", "HALL"], ["STIMMUNG", "GABEL", "SAITE", "WIRBEL", "GEHÖR", "DUR"]], "Medizin": [["KÖRPER", "ARM", "BEIN", "BAUCH", "RÜCKEN", "SCHULTER"], ["GESICHT", "NASE", "MUND", "KINN", "WANGE", "STIRN"], ["ORGAN", "HERZ", "LUNGE", "LEBER", "NIERE", "MAGEN"], ["SPITAL", "ARZT", "PFLEGER", "STATION", "SKALPELL", "RÖNTGEN"], ["ERKÄLTUNG", "HUSTEN", "SCHNUPFEN", "FIEBER", "NIESEN", "HALSWEH"], ["SKELETT", "RIPPE", "SCHÄDEL", "WIRBELSÄULE", "KNOCHEN", "BECKEN"], ["APOTHEKE", "TABLETTE", "SALBE", "REZEPT", "TROPFEN", "PFLASTER"], ["SINNE", "AUGE", "OHR", "ZUNGE", "HAUT", "TASTEN"], ["HEILUNG", "KUR", "NARBE", "GIPS", "SCHONUNG", "IMPFUNG"], ["UNRUHE", "LAMPENFIEBER", "GÄNSEHAUT", "HERZKLOPFEN", "ZITTERN", "SEUFZER"]], "Natur": [["GEBIRGE", "GIPFEL", "TAL", "GLETSCHER", "FELS", "ALM"], ["WETTER", "REGEN", "HAGEL", "NEBEL", "STURM", "DONNER"], ["WALD", "TANNE", "MOOS", "PILZ", "FARN", "LICHTUNG"], ["WELTALL", "PLANET", "KOMET", "GALAXIE", "MOND", "METEOR"], ["GEWÄSSER", "TEICH", "BACH", "LAGUNE", "OZEAN", "WEIHER"], ["WÜSTE", "DÜNE", "OASE", "KAKTUS", "SAND", "DÜRRE"], ["BLUME", "ROSE", "TULPE", "VEILCHEN", "LILIE", "ASTER"], ["VULKAN", "LAVA", "ASCHE", "KRATER", "MAGMA", "ERUPTION"], ["DÄMMERUNG", "ABENDROT", "ZWIELICHT", "MORGENGRAUEN", "HORIZONT", "SCHATTEN"], ["VERGÄNGLICHKEIT", "LAUB", "SCHNEEFLOCKE", "BLÜTE", "TAU", "REGENBOGEN"]], "Arbeit": [["BÜRO", "AKTE", "DRUCKER", "STEMPEL", "LOCHER", "ORDNER"], ["SCHULE", "TAFEL", "KREIDE", "LEHRER", "ZEUGNIS", "PAUSENHOF"], ["COMPUTER", "TASTATUR", "BILDSCHIRM", "PROGRAMM", "DATEI", "SERVER"], ["BAUSTELLE", "KRAN", "BETON", "GERÜST", "ZIEGEL", "POLIER"], ["GELD", "MÜNZE", "KONTO", "BANK", "ZINSEN", "WÄHRUNG"], ["GERICHT", "RICHTER", "ANWALT", "URTEIL", "ZEUGE", "PARAGRAF"], ["POST", "BRIEF", "PAKET", "BRIEFMARKE", "BOTE", "ABSENDER"], ["FÜHRUNG", "CHEF", "PLANUNG", "TEAM", "ENTSCHEIDUNG", "DELEGIEREN"], ["VERHANDLUNG", "VERTRAG", "ANGEBOT", "KOMPROMISS", "HANDSCHLAG", "FRIST"], ["GEHEIMNIS", "CODE", "SIEGEL", "SPION", "FLÜSTERN", "TARNNAME"]], "Kultur": [["MÄRCHEN", "HEXE", "PRINZ", "ZWERG", "FEE", "DRACHE"], ["RITTER", "BURG", "LANZE", "RÜSTUNG", "TURNIER", "KNAPPE"], ["ZIRKUS", "CLOWN", "ZELT", "MANEGE", "AKROBAT", "JONGLEUR"], ["KUNST", "PINSEL", "LEINWAND", "STATUE", "GALERIE", "STAFFELEI"], ["BUCH", "SEITE", "KAPITEL", "ROMAN", "AUTOR", "LESEZEICHEN"], ["ÄGYPTEN", "PYRAMIDE", "PHARAO", "MUMIE", "SPHINX", "PAPYRUS"], ["PIRATEN", "SCHATZ", "PAPAGEI", "AUGENKLAPPE", "SÄBEL", "FLAGGE"], ["THEATER", "KULISSE", "VORHANG", "MASKE", "REGIE", "SOUFFLEUSE"], ["MYTHOS", "ZEUS", "ORAKEL", "ZYKLOP", "PEGASUS", "OLYMP"], ["ILLUSION", "ZAUBERER", "SPIEGEL", "TRAUM", "FATAMORGANA", "HOLOGRAMM"]]};
+menu();
+</script></body></html>
