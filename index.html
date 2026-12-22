@@ -1,4 +1,4 @@
-<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes"><title>WORD MISSION</title><style>
+<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Word Mission Schlemmi"><title>WORD MISSION SCHLEMMI</title><style>
 :root{--bg:#0f1b2d;--card:#e8e2d0;--ink:#1b2333;--line:#31476b;--gold:#e5b84b}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:#eef2f8;font:16px system-ui,sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
 main{max-width:620px;margin:auto;padding:12px 8px}h1{letter-spacing:.12em;text-align:center;color:var(--gold)}
@@ -12,15 +12,22 @@ header{display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px}header 
 .t{background:#24784a;color:#fff}.n{background:#8c8774;color:#fff}.f{background:#a95a1c;color:#fff}.g{background:#a3202c;color:#fff}.miss{outline:3px dashed #24784a}
 progress{width:100%;accent-color:var(--gold)}.row{display:flex;gap:8px}.row>*{flex:1}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}.still *{animation:none!important}
+input{width:100%;min-height:48px;font:inherit;font-size:18px;border-radius:10px;border:1px solid var(--line);padding:0 12px}
 </style></head><body>
 <main id="app">Lade Missionen …</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
 <script>
 const Store={key:'wordMission.v1',
  fresh:()=>({level:1,total:0,won:0,lost:0,best:0,played:0,endlessBest:0,daily:{},games:{},recent:[],runs:{score:0,level:1},settings:{sound:true,motion:true}}),
  load(){try{return{...this.fresh(),...JSON.parse(localStorage.getItem(this.key))}}catch(e){return this.fresh()}},
  save(d){try{localStorage.setItem(this.key,JSON.stringify(d))}catch(e){}}};
 
-function score(g){const tier=Gen.tier(g.level);let p=g.hits*100-g.errors*50;
+const Age={
+ valid:a=>Number.isInteger(a)&&a>=4&&a<=99,
+ duel:a=>a<9?1:a<13?6:a<17?16:31,
+ cap:(a,l)=>Math.min(l,a<9?5:a<13?15:a<17?30:999),
+ field:v=>`<p>Dein Alter</p><input id="ag" inputmode="numeric" maxlength="2" value="${v||''}">`};
+function score(g){if(g.mode==='multi')return Math.max(0,Math.round(g.hits/g.need*500)-g.errors*100+(g.won&&!g.errors?200:0));const tier=Gen.tier(g.level);let p=g.hits*100-g.errors*50;
  if(g.won){p+=tier*100;if(!g.errors)p+=200;if(g.taps<=g.need+1)p+=100}
  return Math.max(0,p)}
 
@@ -54,43 +61,88 @@ const Game={
   if(g.hits===g.need){g.done=g.won=true}else if(g.errors>=3)g.done=true;
   return c.type}};
 
+const Multi={peer:null,host:false,conns:[],up:null,players:{},me:null,name:'',code:'',round:0,msg:'',
+ id:c=>'wordmission-duell-'+c,
+ esc:s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';'),
+ blank(name){return{name,hits:0,errors:0,points:0,time:0,done:false}},
+ leave(){const p=this.peer;this.peer=null;this.up=null;this.conns=[];this.players={};this.round=0;this.msg='';if(p)p.destroy()},
+ form(){G=null;view(`<h1>Duell</h1><p>Dein Name</p><input id="nm" maxlength="12" value="${this.esc(this.name)}">${Age.field(S.age)}${btn('create','Raum eröffnen')}<p>oder Raumcode eingeben</p><input id="cd" maxlength="4" autocapitalize="characters" autocomplete="off">${btn('join','Beitreten')}<p role="alert">${this.msg}</p>${back}`)},
+ fail(m){this.leave();this.msg=m;this.form()},
+ open(host){const val=i=>document.getElementById(i).value.trim();
+  const name=val('nm')||'Agent',code=host?Array.from({length:4},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.random()*24|0]).join(''):val('cd').toUpperCase();
+  const age=Number(val('ag'));this.leave();this.name=name;
+  if(!Age.valid(age))return this.fail('Bitte gib dein Alter ein (4 bis 99).');S.age=age;save();this.code=code;this.host=host;
+  if(typeof Peer==='undefined')return this.fail('Keine Verbindung möglich. Bitte Internet prüfen und Seite neu laden.');
+  if(code.length!==4)return this.fail('Der Raumcode hat 4 Buchstaben.');
+  view(`<p>Verbinde …</p>${back}`);
+  const p=this.peer=host?new Peer(this.id(code)):new Peer();
+  p.on('error',()=>{if(p===this.peer)this.fail('Verbindung fehlgeschlagen. Code prüfen oder neu versuchen.')});
+  p.on('disconnected',()=>{if(p===this.peer&&!p.destroyed)p.reconnect()});
+  p.on('open',()=>{if(p!==this.peer)return;
+   if(host){this.me='host';this.players={host:this.blank(name)};this.show();return}
+   this.me=p.id;const c=this.up=p.connect(this.id(code),{reliable:true});
+   c.on('open',()=>c.send({t:'hello',name}));c.on('data',d=>this.fromHost(d));
+   c.on('close',()=>{if(p===this.peer)this.fail('Der Raum wurde geschlossen.')})});
+  if(host)p.on('connection',c=>{this.conns.push(c);
+   c.on('data',d=>{if(d.t==='hello')this.players[c.peer]=this.blank(String(d.name).slice(0,12));
+    else if(d.t==='u'&&d.round===this.round&&this.players[c.peer])Object.assign(this.players[c.peer],d.p);this.sync()});
+   c.on('close',()=>{delete this.players[c.peer];this.conns=this.conns.filter(x=>x!==c);this.sync()})})},
+ all(m){this.conns.forEach(c=>c.open&&c.send(m))},
+ sync(){this.all({t:'list',players:this.players,round:this.round});this.show()},
+ fromHost(d){if(d.t==='list'){this.players=d.players;this.show()}else if(d.t==='start')this.begin(d)},
+ start(level){const m={t:'start',seed:String(Math.random()),level,round:this.round+1};
+  for(const k in this.players)this.players[k]=this.blank(this.players[k].name);
+  this.round=m.round;this.all(m);this.all({t:'list',players:this.players,round:m.round});this.begin(m)},
+ begin(m){this.round=m.round;G=Game.start('multi',Gen.create(Age.duel(S.age),Daily.rng(m.seed)));draw()},
+ report(){const p={hits:G.hits,errors:G.errors,points:score(G),time:G.time,done:G.done};if(G.done)G.points=p.points;
+  if(this.players[this.me])Object.assign(this.players[this.me],p);
+  if(this.host)this.all({t:'list',players:this.players,round:this.round});else if(this.up)this.up.send({t:'u',round:this.round,p})},
+ table(){return'<h3>Rangliste</h3>'+Object.values(this.players).sort((a,b)=>b.points-a.points||a.time-b.time).map((p,i)=>`<p>${i+1}. <b>${this.esc(p.name)}</b>: ${p.points} Punkte, ${p.hits} Treffer, ${p.errors} Fehler${p.done?', fertig nach '+p.time+' s':''}</p>`).join('')},
+ starts(){return this.host?btn('r1','Runde starten'):'<p>Die nächste Runde startet der Gastgeber.</p>'},
+ show(){if(G&&G.mode==='multi')return draw();
+  view(`<h1>Raum ${this.code}</h1><p>Die anderen wählen „Duell“ und geben diesen Code ein.</p>${this.table()}${this.starts()}${back}`)}};
+
 const $=document.getElementById('app');let S=Store.load(),G=null,audio;
 const save=()=>Store.save(S);
 function view(h){$.innerHTML=h;document.body.classList.toggle('still',!S.settings.motion);scrollTo(0,0)}
 const btn=(a,t)=>`<button class="wide" data-a="${a}">${t}</button>`;
 const back=btn('menu','Zum Hauptmenü');
 function beep(f){if(!S.settings.sound)return;try{audio=audio||new(window.AudioContext||window.webkitAudioContext)();audio.resume();const o=audio.createOscillator(),v=audio.createGain();o.frequency.value=f;v.gain.value=.06;o.connect(v).connect(audio.destination);o.start();o.stop(audio.currentTime+.12)}catch(e){}}
-function menu(){G=null;view(`<h1>WORD MISSION</h1><p style="text-align:center">Agent, Level ${S.level} wartet.</p>${btn('campaign','Mission starten')}${btn('daily','Tagesmission')}${btn('endless','Endlosmodus')}${btn('stats','Meine Statistiken')}${btn('rules','Spielregeln')}${btn('settings','Einstellungen')}`)}
-function play(mode){const day=Daily.today();
+function menu(){G=null;Multi.leave();view(`<h1>WORD MISSION SCHLEMMI</h1><p style="text-align:center">Agent, Level ${S.level} wartet.</p>${btn('help','Kurzanleitung')}${btn('campaign','Mission starten')}${btn('multi','Duell mit Freunden')}${btn('daily','Tagesmission')}${btn('endless','Endlosmodus')}${btn('stats','Meine Statistiken')}${btn('age','Alter / Spieler wechseln')}${btn('rules','Spielregeln')}${btn('settings','Einstellungen')}`)}
+function ageForm(next){view(`<h1>Wie alt bist du?</h1>${Age.field(S.age)}<button class="wide" data-a="saveage" data-next="${next}">Weiter</button><p role="alert"></p>${back}`)}
+function play(mode){if(!Age.valid(S.age))return ageForm(mode);const day=Daily.today();
  if(mode==='daily'&&S.daily[day]){G=S.daily[day];return draw()}
  let g=S.games[mode];if(g&&mode==='daily'&&g.day!==day)g=null;
- if(!g){const level=mode==='campaign'?S.level:S.runs.level;
+ if(!g){const level=Age.cap(S.age,mode==='campaign'?S.level:S.runs.level);
   const m=mode==='daily'?Daily.create(day):Gen.create(level,Math.random,S.recent);
   if(mode!=='daily')S.recent=[m.hint,...S.recent].slice(0,12);
   g=Game.start(mode,m);S.games[mode]=g;save()}
  G=g;draw()}
 const points=()=>G.done?G.points:score(G);
-function draw(){const g=G,name={campaign:'Level '+g.level,daily:'Tagesmission',endless:'Endlos '+g.level}[g.mode];
- view(`<header><b>WORD MISSION</b><span>${name}</span><span>${points()} Punkte</span><span aria-label="Verbleibende Leben">${'♥'.repeat(3-g.errors)}${'♡'.repeat(g.errors)}</span></header>
+function draw(){const g=G,name={campaign:'Level '+g.level,daily:'Tagesmission',endless:'Endlos '+g.level,multi:'Duell '+Multi.code}[g.mode];
+ view(`<header><b>WORD MISSION SCHLEMMI</b><span>${name}</span><span>${points()} Punkte</span><span aria-label="Verbleibende Leben">${'♥'.repeat(3-g.errors)}${'♡'.repeat(g.errors)}</span></header>
  <div class="hint">Geheimer Hinweis<strong>${g.hint}</strong>Gesucht: ${g.need} Begriffe</div>
  <div class="grid" lang="de">${g.cards.map((c,i)=>{const o=g.open.includes(i);return`<button class="c ${o?c.type:g.done&&c.type==='t'?'miss':''}" data-i="${i}" ${o||g.done?'disabled':''}>${c.w}</button>`}).join('')}</div>
  <p>Gefunden: ${g.hits}/${g.need}</p><progress max="${g.need}" value="${g.hits}"></progress>
- ${g.done?result():`<div class="row"><button data-a="restart">Neustart</button><button data-a="menu">Menü</button></div>`}`)}
-function result(){const g=G;return`<div class="hint" role="status"><strong>${g.won?'Mission gewonnen':'Mission verloren'}</strong>${g.points} Punkte, ${g.hits} Treffer, ${g.errors} Fehlversuche<br>Zeit: ${g.time} s. Bestleistung: ${S.best} Punkte</div>${g.mode==='daily'?'':btn('next','Nächste Mission')}${back}`}
+ ${g.mode==='multi'?(g.done?result():'')+Multi.table()+(g.done?Multi.starts():'')+back:g.done?result():`<div class="row"><button data-a="restart">Neustart</button><button data-a="menu">Menü</button></div>`}`)}
+function result(){const g=G;return`<div class="hint" role="status"><strong>${g.won?'Mission gewonnen':'Mission verloren'}</strong>${g.points} Punkte, ${g.hits} Treffer, ${g.errors} Fehlversuche<br>Zeit: ${g.time} s. Bestleistung: ${S.best} Punkte</div>${g.mode==='multi'?'':(g.mode==='daily'?'':btn('next','Nächste Mission'))+back}`}
 function finish(){const g=G;g.points=score(g);S.played++;S.total+=g.points;g.won?S.won++:S.lost++;S.best=Math.max(S.best,g.points);
  if(g.mode==='campaign'&&g.won)S.level++;
  if(g.mode==='endless'){S.runs.score+=g.points;S.endlessBest=Math.max(S.endlessBest,S.runs.score);g.won?S.runs.level++:S.runs={score:0,level:1}}
  if(g.mode==='daily')S.daily[g.day]=g;
  delete S.games[g.mode]}
 const pages={
- rules:()=>`<h1>Regeln</h1><p>Finde unter 25 Karten die Begriffe, die zum Hinweis passen.</p><p>Grün: Treffer. Grau (neutral) und Orange (Fehlbegriff): 1 Fehlversuch. Rot (gefährlich): 2 Fehlversuche. Bei 3 Fehlversuchen ist die Mission verloren.</p><p>Punkte: 100 je Treffer, minus 50 je Fehlversuch. Bei Sieg: 100 je Schwierigkeitsstufe, 200 ohne Fehler, 100 bei höchstens einem Zug mehr als nötig.</p><p>Die Tagesmission ist für alle gleich und kann einmal pro Tag gespielt werden.</p>${back}`,
+ help:()=>`<h1>So geht’s</h1><h3>Allein</h3><p>1. „Mission starten“ tippen und den Hinweis lesen.</p><p>2. Tippe auf die Wörter, die dazu passen.</p><p>3. Grün ist ein Treffer. Grau und Orange kosten ein Leben, Rot kostet zwei. Du hast drei Leben.</p><h3>Duell mit Freunden</h3><p>1. Alle öffnen das Spiel und wählen „Duell mit Freunden“.</p><p>2. Einer eröffnet einen Raum und sagt den Code an.</p><p>3. Die anderen geben den Code ein und treten bei.</p><p>4. Jeder gibt sein Alter ein. Das Spielfeld passt sich an: Jüngere suchen weniger und leichtere Wörter. Alle können gleich viele Punkte holen (höchstens 700).</p><p>5. Der Gastgeber startet die Runde. Die meisten Punkte gewinnen, bei Gleichstand der Schnellere.</p><p>Der Gastgeber sollte das Spiel offen lassen und das Handy nicht sperren.</p>${back}`,
+ rules:()=>`<h1>Regeln</h1><p>Finde unter 25 Karten die Begriffe, die zum Hinweis passen.</p><p>Grün: Treffer. Grau (neutral) und Orange (Fehlbegriff): 1 Fehlversuch. Rot (gefährlich): 2 Fehlversuche. Bei 3 Fehlversuchen ist die Mission verloren.</p><p>Punkte: 100 je Treffer, minus 50 je Fehlversuch. Bei Sieg: 100 je Schwierigkeitsstufe, 200 ohne Fehler, 100 bei höchstens einem Zug mehr als nötig.</p><p>Das Alter bestimmt die höchste Schwierigkeit. Im Duell zählt: bis 500 Punkte für den Anteil gefundener Wörter, minus 100 je Fehlversuch, plus 200 ohne Fehler.</p><p>Die Tagesmission ist für alle gleich und kann einmal pro Tag gespielt werden.</p>${back}`,
  stats:()=>`<h1>Statistik</h1>${[['Aktuelles Level',S.level],['Gesamtpunkte',S.total],['Gespielt',S.played],['Gewonnen',S.won],['Verloren',S.lost],['Beste Mission',S.best],['Endlos-Highscore',S.endlessBest],['Tagesmission heute',S.daily[Daily.today()]?(S.daily[Daily.today()].won?'gewonnen':'verloren'):'offen']].map(x=>`<p>${x[0]}: <b>${x[1]}</b></p>`).join('')}${back}`,
  settings:()=>`<h1>Einstellungen</h1>${btn('sound','Ton: '+(S.settings.sound?'an':'aus'))}${btn('motion','Animationen: '+(S.settings.motion?'an':'aus'))}${btn('reset','Spielstand löschen')}${back}`};
 let sure=false;
 $.onclick=e=>{const b=e.target.closest('button');if(!b)return;const a=b.dataset.a;
- if(b.dataset.i){const t=Game.pick(G,+b.dataset.i);if(!t)return;beep(t==='t'?880:t==='g'?110:220);if(G.done)finish();save();return draw()}
+ if(b.dataset.i){const t=Game.pick(G,+b.dataset.i);if(!t)return;beep(t==='t'?880:t==='g'?110:220);if(G.mode==='multi')Multi.report();else{if(G.done)finish();save()}return draw()}
  if(a!=='reset')sure=false;
- if(a==='menu')menu();else if(['campaign','daily','endless'].includes(a))play(a);
+ if(a==='menu')menu();else if(a==='age')ageForm('');else if(a==='saveage'){const n=Number(document.getElementById('ag').value);
+  if(!Age.valid(n)){b.nextElementSibling.textContent='Bitte ein Alter von 4 bis 99 eingeben.';return}
+  if(n!==S.age){S.age=n;delete S.games.campaign;delete S.games.endless;save()}b.dataset.next?play(b.dataset.next):menu()}else if(a==='multi')Multi.form();else if(a==='create'||a==='join')Multi.open(a==='create');else if(/^r\d+$/.test(a))Multi.start(+a.slice(1));else if(['campaign','daily','endless'].includes(a))play(a);
  else if(a==='next')play(G.mode);
  else if(a==='restart'){if(G.mode==='daily'){b.textContent='Tagesmission: nur ein Versuch';b.disabled=true;return}
   if(G.taps){G.done=true;G.won=false;finish();save()}else delete S.games[G.mode];play(G.mode)}
