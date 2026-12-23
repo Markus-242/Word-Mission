@@ -32,6 +32,7 @@ h3+p,h3~p{background:var(--surf);border-radius:12px;padding:8px 12px;margin:6px 
 .toast{position:fixed;left:50%;top:42%;translate:-50% -50%;z-index:10;width:max-content;max-width:88vw;text-align:center;pointer-events:none;padding:18px 26px;border-radius:22px;font-size:1.35rem;font-weight:800;color:#fff;background:linear-gradient(135deg,#0c9b63,#2563eb);box-shadow:0 12px 40px #000a;animation:toast 2.2s both}
 @keyframes toast{0%{opacity:0;scale:.6}12%{opacity:1;scale:1.08}20%,85%{opacity:1;scale:1}100%{opacity:0;scale:.95}}
 .grid.solved .c.t{box-shadow:0 0 16px #34d399;outline:2px solid #6ee7b7}
+.grid.four{grid-template-columns:repeat(4,minmax(0,1fr))}.grid.four .c{font-size:clamp(.7rem,3.3vw,1.05rem)}
 </style></head><body>
 <main id="app">Lade Missionen …</main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
@@ -45,29 +46,35 @@ const Age={
  valid:a=>Number.isInteger(a)&&a>=4&&a<=99,
  duel:a=>a<=10?6:a<=16?16:31,
  plan:(a,l)=>{if(a>16)return{need:l<=30?4:5,diff:l<=15?1:2};const step=l<=5?0:l<=10?1:2;
-  return a<=10?{need:step<2?3:4,diff:step?1:0}:{need:step<2?4:5,diff:step?2:1}},
+  return a<=10?{need:step<2?3:4,diff:0,kid:true}:{need:step<2?4:5,diff:step?2:1}},
+ duelPlan:a=>a<=10?{need:3,diff:0,kid:true}:null,
+ time:(a,base,n,step)=>a<=10?90:Math.max(20,base-step*(n-1)),
  field:v=>`<p>Dein Alter</p><input id="ag" inputmode="numeric" maxlength="2" value="${v||''}">`};
-function score(g){if(g.mode==='multi')return Math.max(0,Math.round(g.hits/g.need*500)-g.errors*100+(g.won&&!g.errors?200:0));const tier=Gen.tier(g.level);let p=g.hits*100-g.errors*50;
+const timeBonus=g=>g.won?Math.round(300*Math.max(0,(g.limit||90)-g.time)/(g.limit||90)):0;
+function score(g){if(g.mode==='multi')return Math.max(0,Math.round(g.hits/g.need*500)-g.errors*100+(g.won&&!g.errors?200:0)+timeBonus(g));const tier=Gen.tier(g.level);let p=g.hits*100-g.errors*50;
  if(g.won){p+=tier*100;if(!g.errors)p+=200;if(g.taps<=g.need+1)p+=100}
- return Math.max(0,p)}
+ return Math.max(0,p+timeBonus(g))}
 
-const Gen={data:null,
+const Gen={kids:[{"cat": "Tiere", "hint": "BAUERNHOF", "words": ["KUH", "SCHWEIN", "HUHN", "PFERD", "SCHAF"], "diff": 0}, {"cat": "Tiere", "hint": "ZOO", "words": ["LÖWE", "AFFE", "ELEFANT", "ZEBRA", "GIRAFFE"], "diff": 0}, {"cat": "Tiere", "hint": "WALD", "words": ["REH", "FUCHS", "IGEL", "EULE", "HIRSCH"], "diff": 0}, {"cat": "Tiere", "hint": "HAUSTIER", "words": ["HUND", "KATZE", "HAMSTER", "HASE", "WELLENSITTICH"], "diff": 0}, {"cat": "Essen", "hint": "OBST", "words": ["APFEL", "BIRNE", "BANANE", "KIRSCHE", "ERDBEERE"], "diff": 0}, {"cat": "Essen", "hint": "GEMÜSE", "words": ["KAROTTE", "GURKE", "TOMATE", "ERBSE", "SALAT"], "diff": 0}, {"cat": "Essen", "hint": "NASCHEN", "words": ["EIS", "KEKS", "SCHOKOLADE", "KUCHEN", "BONBON"], "diff": 0}, {"cat": "Essen", "hint": "FRÜHSTÜCK", "words": ["BROT", "BUTTER", "MILCH", "MARMELADE", "MÜSLI"], "diff": 0}, {"cat": "Zuhause", "hint": "MÖBEL", "words": ["TISCH", "SESSEL", "BETT", "SCHRANK", "SOFA"], "diff": 0}, {"cat": "Zuhause", "hint": "KÜCHE", "words": ["HERD", "TOPF", "PFANNE", "LÖFFEL", "GABEL"], "diff": 0}, {"cat": "Zuhause", "hint": "BADEZIMMER", "words": ["WANNE", "DUSCHE", "SEIFE", "HANDTUCH", "ZAHNBÜRSTE"], "diff": 0}, {"cat": "Zuhause", "hint": "HAUS", "words": ["TÜR", "FENSTER", "DACH", "TREPPE", "KELLER"], "diff": 0}, {"cat": "Fahrzeuge", "hint": "AUTO", "words": ["RAD", "LENKRAD", "MOTOR", "REIFEN", "HUPE"], "diff": 0}, {"cat": "Fahrzeuge", "hint": "ZUG", "words": ["LOKOMOTIVE", "WAGGON", "SCHIENE", "BAHNHOF", "SCHAFFNER"], "diff": 0}, {"cat": "Fahrzeuge", "hint": "SCHIFF", "words": ["ANKER", "SEGEL", "KAPITÄN", "HAFEN", "RUDER"], "diff": 0}, {"cat": "Fahrzeuge", "hint": "EINSATZ", "words": ["FEUERWEHR", "RETTUNG", "POLIZEI", "SIRENE", "BLAULICHT"], "diff": 0}, {"cat": "Kleidung", "hint": "ANZIEHEN", "words": ["HOSE", "HEMD", "KLEID", "ROCK", "PULLOVER"], "diff": 0}, {"cat": "Kleidung", "hint": "FÜSSE", "words": ["SOCKE", "SCHUH", "STIEFEL", "SANDALE", "PATSCHEN"], "diff": 0}, {"cat": "Kleidung", "hint": "KOPF", "words": ["HUT", "MÜTZE", "HELM", "KAPPE", "KRONE"], "diff": 0}, {"cat": "Kleidung", "hint": "KÄLTE", "words": ["SCHAL", "HANDSCHUH", "JACKE", "MANTEL", "ANORAK"], "diff": 0}, {"cat": "Körper", "hint": "GESICHT", "words": ["NASE", "MUND", "AUGE", "OHR", "KINN"], "diff": 0}, {"cat": "Körper", "hint": "KÖRPER", "words": ["ARM", "BEIN", "BAUCH", "RÜCKEN", "KNIE"], "diff": 0}, {"cat": "Körper", "hint": "HAND", "words": ["FINGER", "DAUMEN", "FAUST", "NAGEL", "HANDGELENK"], "diff": 0}, {"cat": "Körper", "hint": "HAARE", "words": ["KAMM", "BÜRSTE", "ZOPF", "SCHERE", "LOCKEN"], "diff": 0}, {"cat": "Natur", "hint": "WETTER", "words": ["REGEN", "SCHNEE", "WIND", "NEBEL", "GEWITTER"], "diff": 0}, {"cat": "Natur", "hint": "HIMMEL", "words": ["SONNE", "MOND", "STERN", "WOLKE", "REGENBOGEN"], "diff": 0}, {"cat": "Natur", "hint": "GARTEN", "words": ["BLUME", "GRAS", "BAUM", "STRAUCH", "WIESE"], "diff": 0}, {"cat": "Natur", "hint": "WASSER", "words": ["MEER", "SEE", "BACH", "FLUSS", "PFÜTZE"], "diff": 0}, {"cat": "Spielzeug", "hint": "SPIELEN", "words": ["BALL", "PUPPE", "TEDDY", "KREISEL", "LEGO"], "diff": 0}, {"cat": "Spielzeug", "hint": "SPIELPLATZ", "words": ["SCHAUKEL", "RUTSCHE", "WIPPE", "SANDKASTEN", "KÜBEL"], "diff": 0}, {"cat": "Spielzeug", "hint": "BASTELN", "words": ["KLEBER", "PAPIER", "KNETE", "GLITZER", "PERLEN"], "diff": 0}, {"cat": "Spielzeug", "hint": "FEST", "words": ["LUFTBALLON", "GESCHENK", "TORTE", "KERZE", "KONFETTI"], "diff": 0}, {"cat": "Märchen", "hint": "SCHLOSS", "words": ["PRINZ", "KÖNIG", "PRINZESSIN", "THRON", "DIENER"], "diff": 0}, {"cat": "Märchen", "hint": "ZAUBEREI", "words": ["HEXE", "FEE", "ZAUBERSTAB", "BESEN", "KESSEL"], "diff": 0}, {"cat": "Märchen", "hint": "FABELWESEN", "words": ["DRACHE", "EINHORN", "ZWERG", "RIESE", "NIXE"], "diff": 0}, {"cat": "Märchen", "hint": "PIRATEN", "words": ["SCHATZ", "PAPAGEI", "SÄBEL", "FLAGGE", "INSEL"], "diff": 0}, {"cat": "Schule", "hint": "SCHULTASCHE", "words": ["HEFT", "BUCH", "STIFT", "LINEAL", "RADIERGUMMI"], "diff": 0}, {"cat": "Schule", "hint": "MALEN", "words": ["PINSEL", "FARBE", "KREIDE", "LEINWAND", "MALKASTEN"], "diff": 0}, {"cat": "Schule", "hint": "UNTERRICHT", "words": ["LEHRER", "TAFEL", "PAUSE", "KLASSE", "NOTE"], "diff": 0}, {"cat": "Schule", "hint": "MUSIK", "words": ["TROMMEL", "FLÖTE", "GITARRE", "KLAVIER", "GEIGE"], "diff": 0}],
+ data:null,
  tier:l=>l<=5?0:l<=15?1:l<=30?2:l<=50?3:4,
  count(l,r){const t=this.tier(l);return t<3?t+2:t==3?4+(r()<.5?1:0):5},
  shuffle(a,r){a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a},
  create(level,r=Math.random,recent=[],plan=null,seen=new Set()){
   const all=Object.entries(this.data).flatMap(([cat,list])=>list.map((m,i)=>({cat,hint:m[0],words:m.slice(1),diff:i<4?0:i<7?1:2})));
+  const kid=!!(plan&&plan.kid),size=kid?16:25,danger=kid?2:3;
+  const pick=kid?this.kids:all;
   const t=this.tier(level),diff=plan?plan.diff:t<2?0:t<4?1:2,need=plan?plan.need:this.count(level,r);
   const ok=m=>!seen.has(m.hint)&&m.words.filter(w=>!seen.has(w)).length>=need;
-  let pool=all.filter(m=>ok(m)&&m.diff===diff&&!recent.includes(m.hint));
-  if(!pool.length)pool=all.filter(ok);
+  let pool=pick.filter(m=>ok(m)&&m.diff===diff&&!recent.includes(m.hint));
+  if(!pool.length)pool=pick.filter(ok);
   if(!pool.length)return this.create(level,r,[],plan);
   const m=pool[Math.floor(r()*pool.length)];
   const solution=this.shuffle(m.words.filter(w=>!seen.has(w)),r).slice(0,need);
   const used=new Set([m.hint,...m.words]);
-  const others=this.shuffle([...new Set(all.filter(x=>x.cat!==m.cat).flatMap(x=>x.words))].filter(w=>!used.has(w)&&!seen.has(w)),r).slice(0,25-need);
-  const half=Math.ceil((others.length-3)/2);
-  const cards=[...solution.map(w=>({w,type:'t'})),...others.map((w,i)=>({w,type:i<3?'g':i<3+half?'n':'f'}))];
+  const others=this.shuffle([...new Set(pick.filter(x=>x.cat!==m.cat).flatMap(x=>x.words))].filter(w=>!used.has(w)&&!seen.has(w)),r).slice(0,size-need);
+  const half=Math.ceil((others.length-danger)/2);
+  const cards=[...solution.map(w=>({w,type:'t'})),...others.map((w,i)=>({w,type:i<danger?'g':i<danger+half?'n':'f'}))];
   return{hint:m.hint,need,level,cards:this.shuffle(cards,r)}}};
 
 const Daily={
@@ -125,9 +132,10 @@ const Multi={peer:null,host:false,conns:[],up:null,players:{},me:null,name:'',co
   const m=this.last={t:'start',seed:this.seed,limit:S.settings.limit||90,round:this.round+1,num:this.num,total:this.total};
   this.round=m.round;this.all(m);this.all(this.state());this.begin(m)},
  begin(m){this.round=m.round;this.num=m.num;this.total=m.total;if(!this.host)Object.values(this.players).forEach(p=>p.done=false);const seen=new Set();let board;
-  for(let i=1;i<=m.num;i++){board=Gen.create(Age.duel(S.age),Daily.rng(m.seed+':'+i),[],null,seen);seen.add(board.hint);board.cards.forEach(c=>seen.add(c.w))}
-  G=Game.start('multi',board);G.limit=m.limit||90;G.t0=Date.now();draw()},
- report(){const p={hits:G.hits,errors:G.errors,points:score(G),time:G.time,done:G.done};if(G.done)G.points=p.points;
+  for(let i=1;i<=m.num;i++){board=Gen.create(Age.duel(S.age),Daily.rng(m.seed+':'+i),[],Age.duelPlan(S.age),seen);seen.add(board.hint);board.cards.forEach(c=>seen.add(c.w))}
+  G=Game.start('multi',board);G.limit=Age.time(S.age,m.limit||90,m.num,10);G.t0=Date.now();draw()},
+ report(){if(G.t0&&!G.timeout)G.time=Math.min(G.limit,Math.floor((Date.now()-G.t0)/1000));
+  const p={hits:G.hits,errors:G.errors,points:score(G),time:G.time,done:G.done};if(G.done)G.points=p.points;
   if(this.players[this.me])Object.assign(this.players[this.me],p);
   if(this.host){this.all(this.state())}else if(this.up)this.up.send({t:'u',round:this.round,p})},
  celebrate(){if(!this.over()){this.fired=this.shown=false;return}
@@ -190,24 +198,24 @@ function play(mode){if(!Age.valid(S.age))return ageForm(mode);S.screen=mode;save
  if(!g){const level=mode==='campaign'?S.level:S.runs.level;
   const m=mode==='daily'?Daily.create(day):Gen.create(level,Math.random,S.recent,Age.plan(S.age,level),new Set(S.words||[]));
   if(mode!=='daily'){S.recent=[m.hint,...S.recent].slice(0,40);S.words=[...m.cards.map(c=>c.w),...(S.words||[])].slice(0,150)}
-  g=Game.start(mode,m);S.games[mode]=g;save()}
+  g=Game.start(mode,m);if(mode!=='daily')g.limit=Age.time(S.age,S.settings.limit||90,m.level,5);S.games[mode]=g;save()}
  G=g;draw()}
 const points=()=>G.done?G.points:score(G);
 function draw(){const g=G,name={campaign:'Level '+g.level,daily:'Tagesmission',endless:'Endlos '+g.level,multi:'Runde '+Multi.num+'/'+Multi.total}[g.mode];
  view(`${g.mode==='multi'?Multi.leaveBtn:''}<div id="clock" class="clock${!g.done&&(g.limit||90)-g.time<=10?' low':''}" role="timer">${clock(Math.max(0,(g.limit||90)-g.time))}</div><header><b>WORD MISSION SCHLEMMI</b><span>${name}</span><span>${points()} Punkte</span><span aria-label="Verbleibende Leben">${'♥'.repeat(3-g.errors)}${'♡'.repeat(g.errors)}</span></header>
  <div class="hint">Geheimer Hinweis<strong>${g.hint}</strong>Gesucht: ${g.need} Begriffe</div>
- <div class="grid" lang="de">${g.cards.map((c,i)=>{const o=g.open.includes(i);return`<button class="c ${o?c.type:g.done&&c.type==='t'?'miss':''}${i===g.open[g.open.length-1]?' last':''}" data-i="${i}" ${o||g.done?'disabled':''}>${c.w}</button>`}).join('')}</div>
+ <div class="grid${g.cards.length===16?' four':''}" lang="de">${g.cards.map((c,i)=>{const o=g.open.includes(i);return`<button class="c ${o?c.type:g.done&&c.type==='t'?'miss':''}${i===g.open[g.open.length-1]?' last':''}" data-i="${i}" ${o||g.done?'disabled':''}>${c.w}</button>`}).join('')}</div>
  <p>Gefunden: ${g.hits}/${g.need}</p><progress max="${g.need}" value="${g.hits}"></progress>
  ${g.mode==='multi'?(g.done?result():'')+Multi.table()+(g.done?Multi.starts():''):g.done?result():`<div class="row"><button data-a="restart">Neustart</button><button data-a="menu">Menü</button></div>`}`)}
-function result(){const g=G;return`<div class="hint" role="status"><strong>${g.won?'Mission gewonnen':g.timeout?'Zeit abgelaufen':'Mission verloren'}</strong>${g.points} Punkte, ${g.hits} Treffer, ${g.errors} Fehlversuche<br>Zeit: ${g.time} s. Bestleistung: ${S.best} Punkte</div>${g.mode==='multi'?'':(g.mode==='daily'?'':btn('next','Nächste Mission'))+back}`}
+function result(){const g=G;return`<div class="hint" role="status"><strong>${g.won?'Mission gewonnen':g.timeout?'Zeit abgelaufen':'Mission verloren'}</strong>${g.points} Punkte, ${g.hits} Treffer, ${g.errors} Fehlversuche<br>Zeit: ${g.time} s, Zeitbonus: ${timeBonus(g)}. Bestleistung: ${S.best} Punkte</div>${g.mode==='multi'?'':(g.mode==='daily'?'':btn('next','Nächste Mission'))+back}`}
 function finish(){const g=G;g.points=score(g);S.played++;S.total+=g.points;g.won?S.won++:S.lost++;S.best=Math.max(S.best,g.points);
  if(g.mode==='campaign'&&g.won)S.level++;
  if(g.mode==='endless'){S.runs.score+=g.points;S.endlessBest=Math.max(S.endlessBest,S.runs.score);g.won?S.runs.level++:S.runs={score:0,level:1}}
  if(g.mode==='daily')S.daily[g.day]=g;
  delete S.games[g.mode]}
 const pages={
- help:()=>`<h1>So geht’s</h1><h3>Allein</h3><p>1. „Mission starten“ tippen und den Hinweis lesen.</p><p>2. Tippe auf die Wörter, die dazu passen.</p><p>3. Grün ist ein Treffer. Grau und Orange kosten ein Leben, Rot kostet zwei. Du hast drei Leben.</p><h3>Duell mit Freunden</h3><p>1. Alle öffnen das Spiel und wählen „Duell mit Freunden“.</p><p>2. Einer eröffnet einen Raum und sagt den Code an.</p><p>3. Die anderen geben den Code ein und treten bei.</p><p>4. Jeder gibt sein Alter ein. Das Spielfeld passt sich an: Bis 10 Jahre: 3 leichte Wörter. 11 bis 16: 4 mittlere. Ab 17: 4 bis 5. Alle können gleich viele Punkte holen (höchstens 700).</p><p>5. Der Gastgeber wählt 3, 5, 7 oder 10 Runden. Die nächste Runde geht erst los, wenn alle fertig sind. Am Ende gewinnt, wer insgesamt die meisten Punkte hat, bei Gleichstand der Schnellere.</p><p>Der Gastgeber sollte das Spiel offen lassen und das Handy nicht sperren.</p>${back}`,
- rules:()=>`<h1>Regeln</h1><p>Finde unter 25 Karten die Begriffe, die zum Hinweis passen.</p><p>Grün: Treffer. Grau (neutral) und Orange (Fehlbegriff): 1 Fehlversuch. Rot (gefährlich): 2 Fehlversuche. Bei 3 Fehlversuchen ist die Mission verloren.</p><p>Punkte: 100 je Treffer, minus 50 je Fehlversuch. Bei Sieg: 100 je Schwierigkeitsstufe, 200 ohne Fehler, 100 bei höchstens einem Zug mehr als nötig.</p><p>Allein wird es mit jedem Level-Abschnitt schwieriger. Bis 10 Jahre: Level 1–5 drei leichte Wörter, 6–10 drei mittlere, ab 11 vier mittlere. 11 bis 16: Level 1–5 vier mittlere, 6–10 vier schwere, ab 11 fünf schwere. Ab 17: Level 1–15 vier mittlere, 16–30 vier schwere, ab 31 fünf schwere. Im Duell zählt: bis 500 Punkte für den Anteil gefundener Wörter, minus 100 je Fehlversuch, plus 200 ohne Fehler.</p><p>Jede Runde hat ein Zeitlimit (60, 90 oder 120 Sekunden, einstellbar). Ist die Zeit um, ist die Runde verloren. Die letzten 10 Sekunden hört man.</p><p>Die Tagesmission ist für alle gleich und kann einmal pro Tag gespielt werden.</p>${back}`,
+ help:()=>`<h1>So geht’s</h1><h3>Allein</h3><p>1. „Mission starten“ tippen und den Hinweis lesen.</p><p>2. Tippe auf die Wörter, die dazu passen.</p><p>3. Grün ist ein Treffer. Grau und Orange kosten ein Leben, Rot kostet zwei. Du hast drei Leben.</p><h3>Duell mit Freunden</h3><p>1. Alle öffnen das Spiel und wählen „Duell mit Freunden“.</p><p>2. Einer eröffnet einen Raum und sagt den Code an.</p><p>3. Die anderen geben den Code ein und treten bei.</p><p>4. Jeder gibt sein Alter ein. Das Spielfeld passt sich an: Bis 10 Jahre: 16 Karten, 3 leichte Wörter, immer 90 Sekunden. 11 bis 16: 4 mittlere. Ab 17: 4 bis 5. Alle können gleich viele Punkte holen (höchstens 1000, schnell sein bringt bis zu 300 Zeitpunkte).</p><p>5. Der Gastgeber wählt 3, 5, 7 oder 10 Runden. Die nächste Runde geht erst los, wenn alle fertig sind. Am Ende gewinnt, wer insgesamt die meisten Punkte hat, bei Gleichstand der Schnellere.</p><p>Der Gastgeber sollte das Spiel offen lassen und das Handy nicht sperren.</p>${back}`,
+ rules:()=>`<h1>Regeln</h1><p>Finde unter 25 Karten die Begriffe, die zum Hinweis passen.</p><p>Grün: Treffer. Grau (neutral) und Orange (Fehlbegriff): 1 Fehlversuch. Rot (gefährlich): 2 Fehlversuche. Bei 3 Fehlversuchen ist die Mission verloren.</p><p>Punkte: 100 je Treffer, minus 50 je Fehlversuch. Bei Sieg: 100 je Schwierigkeitsstufe, 200 ohne Fehler, 100 bei höchstens einem Zug mehr als nötig.</p><p>Bis 10 Jahre: 16 Karten und leichte Wörter, allein ab Level 11 vier statt drei gesuchte Wörter. Ab 11 wird es mit dem Level schwerer.</p><p>Zeitbonus bei Sieg: bis 300 Punkte, je schneller, desto mehr. Im Duell: bis 500 Punkte für gefundene Wörter, minus 100 je Fehlversuch, plus 200 ohne Fehler.</p><p>Bis 10 Jahre gibt es immer 90 Sekunden. Für alle anderen sinkt die Zeit ab der Startzeit: im Duell um 10, allein um 5 Sekunden je Runde, bis mindestens 20 Sekunden. Die letzten 10 Sekunden hört man.</p><p>Die Tagesmission ist für alle gleich und kann einmal pro Tag gespielt werden.</p>${back}`,
  stats:()=>`<h1>Statistik</h1>${[['Aktuelles Level',S.level],['Gesamtpunkte',S.total],['Gespielt',S.played],['Gewonnen',S.won],['Verloren',S.lost],['Beste Mission',S.best],['Endlos-Highscore',S.endlessBest],['Tagesmission heute',S.daily[Daily.today()]?(S.daily[Daily.today()].won?'gewonnen':'verloren'):'offen']].map(x=>`<p>${x[0]}: <b>${x[1]}</b></p>`).join('')}${back}`,
  settings:()=>`<h1>Einstellungen</h1>${btn('sound','Ton: '+(S.settings.sound?'an':'aus'))}${btn('motion','Animationen: '+(S.settings.motion?'an':'aus'))}${btn('limit',limitText())}${navigator.vibrate?btn('haptic','Vibration: '+(S.settings.haptic===false?'aus':'an')):''}${btn('reset','Spielstand löschen')}${back}`};
 let sure=false;
@@ -227,7 +235,7 @@ $.onclick=e=>{const b=e.target.closest('button');if(!b)return;const a=b.dataset.
  else if(a==='reset'){if(!sure){sure=true;b.textContent='Wirklich löschen? Nochmal tippen'}else{S=Store.fresh();save();menu()}}
  else if(pages[a])view(pages[a]())};
 const clock=n=>'⏱ '+Math.floor(n/60)+':'+String(n%60).padStart(2,'0');
-const limitText=()=>'Zeit pro Runde: '+(S.settings.limit||90)+' s';
+const limitText=()=>'Startzeit: '+(S.settings.limit||90)+' s';
 function tick(){const g=G;if(!g||g.done)return;const lim=g.limit||90;
  if(g.mode==='multi'&&g.t0)g.time=Math.min(lim,Math.floor((Date.now()-g.t0)/1000));else{if(document.hidden)return;g.time++}
  const left=Math.max(0,lim-g.time),el=document.getElementById('clock');if(el){el.textContent=clock(left);if(left<=10)el.classList.add('low')}
