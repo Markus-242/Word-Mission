@@ -29,6 +29,9 @@ h3+p,h3~p{background:var(--surf);border-radius:12px;padding:8px 12px;margin:6px 
 .champ{text-align:center;margin:14px 0;padding:18px;border-radius:20px;color:#2a1c00;background:linear-gradient(135deg,#ffe9a3,#ffc23d);box-shadow:0 0 34px #ffd16688;animation:pop .8s}.champ big{display:block;font-size:3rem}.champ strong{display:block;font-size:1.8rem;overflow-wrap:anywhere}
 #fw{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:9}
 .still *{animation:none!important}@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+.toast{position:fixed;left:50%;top:42%;translate:-50% -50%;z-index:10;width:max-content;max-width:88vw;text-align:center;pointer-events:none;padding:18px 26px;border-radius:22px;font-size:1.35rem;font-weight:800;color:#fff;background:linear-gradient(135deg,#0c9b63,#2563eb);box-shadow:0 12px 40px #000a;animation:toast 2.2s both}
+@keyframes toast{0%{opacity:0;scale:.6}12%{opacity:1;scale:1.08}20%,85%{opacity:1;scale:1}100%{opacity:0;scale:.95}}
+.grid.solved .c.t{box-shadow:0 0 16px #34d399;outline:2px solid #6ee7b7}
 </style></head><body>
 <main id="app">Lade Missionen …</main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
@@ -151,7 +154,7 @@ function fireworks(){if(!S.settings.motion||matchMedia('(prefers-reduced-motion:
   x.clearRect(0,0,W,H);parts=parts.filter(p=>p.life-->0);for(const p of parts){p.x+=p.dx;p.y+=p.dy;p.dy+=.05;x.globalAlpha=p.life/60;x.fillStyle=p.col;x.fillRect(p.x,p.y,4,4)}
   if(++n<270)requestAnimationFrame(frame);else c.remove()})()}
 let lastKey='';
-function view(h){const y=globalThis.scrollY||0,key=G?G.mode+G.hint:(h.match(/<h1>(.*?)<\/h1>/)||[])[1];$.innerHTML=h;document.body.classList.toggle('still',!S.settings.motion);scrollTo(0,key===lastKey?y:0);lastKey=key;Multi.celebrate();Multi.keep()}
+function view(h){const y=globalThis.scrollY||0,key=G?G.mode+G.hint:(h.match(/<h1>(.*?)<\/h1>/)||[])[1];$.innerHTML=h;document.body.classList.toggle('still',!S.settings.motion);scrollTo(0,key===lastKey?y:0);lastKey=key;announce();Multi.celebrate();Multi.keep()}
 const btn=(a,t)=>`<button class="wide" data-a="${a}">${t}</button>`;
 const back=btn('menu','Zum Hauptmenü');
 function unlock(){try{if(navigator.audioSession)navigator.audioSession.type='playback';
@@ -161,6 +164,14 @@ function tone(f,at=0,len=.18,vol=.09){const t=audio.currentTime+at,o=audio.creat
  o.type='sine';o.frequency.value=f;v.gain.setValueAtTime(.0001,t);v.gain.exponentialRampToValueAtTime(vol,t+.012);v.gain.exponentialRampToValueAtTime(.0001,t+len);
  o.connect(v).connect(audio.destination);o.start(t);o.stop(t+len+.02)}
 function buzz(f){const p={600:8,880:15,220:[30,40,30],110:[60,50,60],150:120}[f];if(p&&S.settings.haptic!==false&&navigator.vibrate)navigator.vibrate(p)}
+let saidWin='',saidAll=0;
+function toast(text,notes){const d=document.createElement('div');d.className='toast';d.textContent=text;document.body.append(d);setTimeout(()=>d.remove(),2200);
+ if(S.settings.sound)setTimeout(()=>{try{unlock();notes.forEach((f,i)=>tone(f,i*.11,.4,.08))}catch(e){}},300)}
+function announce(){const g=G;if(!g||!g.done){return}
+ const key=g.mode+g.hint,grid=document.querySelector('.grid');
+ if(g.won&&grid)grid.classList.add('solved');
+ if(g.won&&saidWin!==key){saidWin=key;toast('🎉 Alle gefunden!',[523,659,784,1047]);if(navigator.vibrate&&S.settings.haptic!==false)navigator.vibrate([30,50,30,50,80])}
+ if(g.mode==='multi'&&Multi.ready()&&!Multi.over()&&saidAll!==Multi.round){saidAll=Multi.round;setTimeout(()=>toast('✅ Runde beendet, alle sind fertig',[784,1047]),g.won?2300:0)}}
 function beep(f){buzz(f);if(!S.settings.sound)return;try{unlock();
  if(f===600)tone(1046,0,.07,.05);
  else if(f===880){tone(659,0,.2);tone(988,.07,.35)}
