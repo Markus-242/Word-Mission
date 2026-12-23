@@ -25,6 +25,25 @@ button{transition:transform .12s,filter .12s;box-shadow:0 3px 0 #0007}button:act
 .champ big{display:block;font-size:3rem}.champ strong{display:block;font-size:1.8rem;overflow-wrap:anywhere}
 .win{border:2px solid var(--gold);border-radius:10px;padding:8px;background:#e5b84b22}
 #fw{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:9}
+.leave{display:block;margin:0 0 14px auto;min-height:36px;font-size:.85rem;padding:0 12px;opacity:.75}
+
+:root{--bg:#dff7f3;--card:#fff;--ink:#12324a;--line:#a9ded8;--gold:#e8505b;color-scheme:light}
+body{color:var(--ink);background:linear-gradient(165deg,#c9f4ec,#eef9ff 45%,#fff1e6) fixed #dff7f3;font-family:ui-rounded,"SF Pro Rounded",system-ui,sans-serif}
+h1{color:#0b7f86;text-shadow:0 3px 0 #fff;letter-spacing:.06em}
+button{background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:16px;font-weight:700;box-shadow:0 4px 0 #9fd8d1}
+.wide{background:linear-gradient(135deg,#0e8f96,#0b6fb0);color:#fff;border:0;box-shadow:0 5px 0 #07557f55}
+.wide[data-a=campaign],.wide[data-a=multi],.wide[data-a=mnext],.wide[data-a^=m]:not([data-a=menu]){background:linear-gradient(135deg,#d9364f,#c2410c);box-shadow:0 5px 0 #8a2a1a55}
+header{background:#ffffffc9;border-radius:14px;padding:8px 12px;font-weight:600}header b{color:#0b7f86}
+.hint{border:0;background:#fff;border-radius:18px;box-shadow:0 6px 18px #0b7f8622}.hint strong{color:#d9364f}
+.c{background:#fff;color:var(--ink);border:1px solid #c4e8e3;border-bottom:4px solid #7ccbc2;border-radius:12px;box-shadow:none}
+.c.t{background:linear-gradient(#168a52,#0f6b3f);color:#fff}.c.n{background:#66788a;color:#fff}.c.f{background:#b85409;color:#fff}.c.g{background:#c0182b;color:#fff}
+input{background:#fff;color:var(--ink)}progress{accent-color:#0e8f96;height:12px}
+.win{background:#fff3c4;border-color:#e0a800}.champ{box-shadow:0 8px 30px #e0a80088}
+.sec{font-size:.8rem;text-transform:uppercase;letter-spacing:.14em;margin:18px 0 4px;color:#0b6f76}
+.extra{margin-top:28px;border-top:2px dashed #7ccbc2}.two{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+.extra .wide{background:#fff;color:var(--ink);border:1px solid var(--line);box-shadow:0 3px 0 #9fd8d1;font-size:.9rem}
+.clock{position:sticky;top:env(safe-area-inset-top);z-index:5;margin:0 auto 8px;width:max-content;padding:6px 22px;border-radius:30px;background:#0b6f76;color:#fff;font:700 1.6rem ui-monospace,monospace;box-shadow:0 4px 12px #0003}
+.clock.low{background:#c0182b;animation:pulse 1s infinite}@keyframes pulse{50%{transform:scale(1.12)}}
 </style></head><body>
 <main id="app">Lade Missionen …</main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
@@ -48,15 +67,17 @@ const Gen={data:null,
  tier:l=>l<=5?0:l<=15?1:l<=30?2:l<=50?3:4,
  count(l,r){const t=this.tier(l);return t<3?t+2:t==3?4+(r()<.5?1:0):5},
  shuffle(a,r){a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a},
- create(level,r=Math.random,recent=[],plan=null){
+ create(level,r=Math.random,recent=[],plan=null,seen=new Set()){
   const all=Object.entries(this.data).flatMap(([cat,list])=>list.map((m,i)=>({cat,hint:m[0],words:m.slice(1),diff:i<4?0:i<7?1:2})));
-  const t=this.tier(level),diff=plan?plan.diff:t<2?0:t<4?1:2;
-  let pool=all.filter(m=>m.diff===diff&&!recent.includes(m.hint));
-  if(!pool.length)pool=all.filter(m=>m.diff===diff);
-  const m=pool[Math.floor(r()*pool.length)],need=plan?plan.need:this.count(level,r);
-  const solution=this.shuffle(m.words,r).slice(0,need);
+  const t=this.tier(level),diff=plan?plan.diff:t<2?0:t<4?1:2,need=plan?plan.need:this.count(level,r);
+  const ok=m=>!seen.has(m.hint)&&m.words.filter(w=>!seen.has(w)).length>=need;
+  let pool=all.filter(m=>ok(m)&&m.diff===diff&&!recent.includes(m.hint));
+  if(!pool.length)pool=all.filter(ok);
+  if(!pool.length)return this.create(level,r,[],plan);
+  const m=pool[Math.floor(r()*pool.length)];
+  const solution=this.shuffle(m.words.filter(w=>!seen.has(w)),r).slice(0,need);
   const used=new Set([m.hint,...m.words]);
-  const others=this.shuffle([...new Set(all.filter(x=>x.cat!==m.cat).flatMap(x=>x.words))].filter(w=>!used.has(w)),r).slice(0,25-need);
+  const others=this.shuffle([...new Set(all.filter(x=>x.cat!==m.cat).flatMap(x=>x.words))].filter(w=>!used.has(w)&&!seen.has(w)),r).slice(0,25-need);
   const half=Math.ceil((others.length-3)/2);
   const cards=[...solution.map(w=>({w,type:'t'})),...others.map((w,i)=>({w,type:i<3?'g':i<3+half?'n':'f'}))];
   return{hint:m.hint,need,level,cards:this.shuffle(cards,r)}}};
@@ -68,7 +89,7 @@ const Daily={
  create(day){return Gen.create(20,this.rng(day))}};
 
 const Game={
- start(mode,m){return{...m,mode,hits:0,errors:0,taps:0,time:0,open:[],done:false,won:false,day:Daily.today()}},
+ start(mode,m){return{...m,mode,limit:mode==='daily'?90:S.settings.limit||90,hits:0,errors:0,taps:0,time:0,open:[],done:false,won:false,day:Daily.today()}},
  pick(g,i){if(g.done||g.open.includes(i))return null;const c=g.cards[i];g.open.push(i);g.taps++;
   if(c.type==='t')g.hits++;else g.errors=Math.min(3,g.errors+(c.type==='g'?2:1));
   if(g.hits===g.need){g.done=g.won=true}else if(g.errors>=3)g.done=true;
@@ -101,6 +122,7 @@ const Multi={peer:null,host:false,conns:[],up:null,players:{},me:null,name:'',co
     else if(d.t==='u'&&d.round===this.round&&this.players[c.peer])Object.assign(this.players[c.peer],d.p);this.sync()});
    c.on('close',()=>{delete this.players[c.peer];this.conns=this.conns.filter(x=>x!==c);this.sync()})})},
  all(m){this.conns.forEach(c=>c.open&&c.send(m))},
+ leaveBtn:'<button class="leave" data-a="quit">✕ Verlassen</button>',
  join(c,name){const over=this.over(),p=this.players[c.peer]=this.blank(name);
   if(over)p.done=true;else if(this.last&&c.open)c.send(this.last)},
  ready(){return Object.values(this.players).every(p=>p.done)},
@@ -111,9 +133,12 @@ const Multi={peer:null,host:false,conns:[],up:null,players:{},me:null,name:'',co
  start(total){if(!this.host||!this.ready()&&this.num)return;
   if(total){this.total=total;this.num=0}else if(!this.num||this.num>=this.total)return;
   for(const k in this.players){const p=this.players[k];this.players[k]=this.blank(p.name,total?0:p.sum+p.points,total?0:p.tsum+p.time)}
-  this.num++;const m=this.last={t:'start',seed:String(Math.random()),round:this.round+1,num:this.num,total:this.total};
+  this.num++;if(total)this.seed=String(Math.random());
+  const m=this.last={t:'start',seed:this.seed,limit:S.settings.limit||90,round:this.round+1,num:this.num,total:this.total};
   this.round=m.round;this.all(m);this.all(this.state());this.begin(m)},
- begin(m){this.round=m.round;this.num=m.num;this.total=m.total;if(!this.host)Object.values(this.players).forEach(p=>p.done=false);G=Game.start('multi',Gen.create(Age.duel(S.age),Daily.rng(m.seed)));draw()},
+ begin(m){this.round=m.round;this.num=m.num;this.total=m.total;if(!this.host)Object.values(this.players).forEach(p=>p.done=false);const seen=new Set();let board;
+  for(let i=1;i<=m.num;i++){board=Gen.create(Age.duel(S.age),Daily.rng(m.seed+':'+i),[],null,seen);seen.add(board.hint);board.cards.forEach(c=>seen.add(c.w))}
+  G=Game.start('multi',board);G.limit=m.limit||90;G.t0=Date.now();draw()},
  report(){const p={hits:G.hits,errors:G.errors,points:score(G),time:G.time,done:G.done};if(G.done)G.points=p.points;
   if(this.players[this.me])Object.assign(this.players[this.me],p);
   if(this.host){this.all(this.state())}else if(this.up)this.up.send({t:'u',round:this.round,p})},
@@ -130,7 +155,7 @@ const Multi={peer:null,host:false,conns:[],up:null,players:{},me:null,name:'',co
   if(!this.host)return'<p>'+(this.over()?'Spiel beendet.':'Der Gastgeber startet die nächste Runde.')+'</p>';
   return this.num&&this.num<this.total?btn('mnext',`Runde ${this.num+1} starten`):choose},
  show(){if(G&&G.mode==='multi')return draw();
-  view(`<h1>Raum ${this.code}</h1><p>Die anderen wählen „Duell mit Freunden“ und geben diesen Code ein.</p>${this.table()}${this.starts()}${back}`)}};
+  view(`${this.leaveBtn}<h1>Raum ${this.code}</h1><p>Die anderen wählen „Duell mit Freunden“ und geben diesen Code ein.</p>${this.table()}${this.starts()}`)}};
 
 const $=document.getElementById('app');let S=Store.load(),G=null,audio;
 const save=()=>Store.save(S);
@@ -140,28 +165,30 @@ function fireworks(){if(!S.settings.motion||matchMedia('(prefers-reduced-motion:
    for(let i=0;i<60;i++){const a=Math.random()*6.283,v=1+Math.random()*4;parts.push({x:px,y:py,dx:Math.cos(a)*v,dy:Math.sin(a)*v,life:60,col})}beep(300+Math.random()*500)}
   x.clearRect(0,0,W,H);parts=parts.filter(p=>p.life-->0);for(const p of parts){p.x+=p.dx;p.y+=p.dy;p.dy+=.05;x.globalAlpha=p.life/60;x.fillStyle=p.col;x.fillRect(p.x,p.y,4,4)}
   if(++n<270)requestAnimationFrame(frame);else c.remove()})()}
-function view(h){$.innerHTML=h;document.body.classList.toggle('still',!S.settings.motion);scrollTo(0,0);Multi.celebrate()}
+function view(h){$.innerHTML=h;document.body.classList.toggle('still',!S.settings.motion);scrollTo(0,0);Multi.celebrate();Multi.keep()}
 const btn=(a,t)=>`<button class="wide" data-a="${a}">${t}</button>`;
 const back=btn('menu','Zum Hauptmenü');
-function beep(f){if(!S.settings.sound)return;try{audio=audio||new(window.AudioContext||window.webkitAudioContext)();audio.resume();const o=audio.createOscillator(),v=audio.createGain();o.frequency.value=f;v.gain.value=.06;o.connect(v).connect(audio.destination);o.start();o.stop(audio.currentTime+.12)}catch(e){}}
-function menu(){G=null;Multi.leave();view(`<h1>WORD MISSION SCHLEMMI</h1><p style="text-align:center">Agent, Level ${S.level} wartet.</p>${btn('help','Kurzanleitung')}${btn('campaign','Mission starten')}${btn('multi','Duell mit Freunden')}${btn('daily','Tagesmission')}${btn('endless','Endlosmodus')}${btn('stats','Meine Statistiken')}${btn('age','Alter / Spieler wechseln')}${btn('rules','Spielregeln')}${btn('settings','Einstellungen')}`)}
+function beep(f,d=.12){if(!S.settings.sound)return;try{audio=audio||new(window.AudioContext||window.webkitAudioContext)();audio.resume();const o=audio.createOscillator(),v=audio.createGain();o.frequency.value=f;v.gain.value=.06;o.connect(v).connect(audio.destination);o.start();o.stop(audio.currentTime+d)}catch(e){}}
+function menu(){S.screen='';save();G=null;Multi.leave();view(`<h1>WORD MISSION SCHLEMMI</h1><p style="text-align:center">Agent, Level ${S.level} wartet.</p>
+<h2 class="sec">Spielen</h2>${btn('campaign','Mission starten')}${btn('multi','Duell mit Freunden')}${btn('daily','Tagesmission')}${btn('endless','Endlosmodus')}
+<div class="extra"><h2 class="sec">Infos &amp; Einstellungen</h2><div class="two">${btn('help','Kurzanleitung')}${btn('rules','Spielregeln')}${btn('stats','Statistiken')}${btn('settings','Einstellungen')}</div>${btn('age','Alter / Spieler wechseln')}</div>`)}
 function ageForm(next){view(`<h1>Wie alt bist du?</h1>${Age.field(S.age)}<button class="wide" data-a="saveage" data-next="${next}">Weiter</button><p role="alert"></p>${back}`)}
-function play(mode){if(!Age.valid(S.age))return ageForm(mode);const day=Daily.today();
+function play(mode){if(!Age.valid(S.age))return ageForm(mode);S.screen=mode;save();const day=Daily.today();
  if(mode==='daily'&&S.daily[day]){G=S.daily[day];return draw()}
  let g=S.games[mode];if(g&&mode==='daily'&&g.day!==day)g=null;
  if(!g){const level=mode==='campaign'?S.level:S.runs.level;
-  const m=mode==='daily'?Daily.create(day):Gen.create(level,Math.random,S.recent,Age.plan(S.age,level));
-  if(mode!=='daily')S.recent=[m.hint,...S.recent].slice(0,12);
+  const m=mode==='daily'?Daily.create(day):Gen.create(level,Math.random,S.recent,Age.plan(S.age,level),new Set(S.words||[]));
+  if(mode!=='daily'){S.recent=[m.hint,...S.recent].slice(0,40);S.words=[...m.cards.map(c=>c.w),...(S.words||[])].slice(0,150)}
   g=Game.start(mode,m);S.games[mode]=g;save()}
  G=g;draw()}
 const points=()=>G.done?G.points:score(G);
 function draw(){const g=G,name={campaign:'Level '+g.level,daily:'Tagesmission',endless:'Endlos '+g.level,multi:'Runde '+Multi.num+'/'+Multi.total}[g.mode];
- view(`<header><b>WORD MISSION SCHLEMMI</b><span>${name}</span><span>${points()} Punkte</span><span aria-label="Verbleibende Leben">${'♥'.repeat(3-g.errors)}${'♡'.repeat(g.errors)}</span></header>
+ view(`${g.mode==='multi'?Multi.leaveBtn:''}<div id="clock" class="clock${!g.done&&(g.limit||90)-g.time<=10?' low':''}" role="timer">${clock(Math.max(0,(g.limit||90)-g.time))}</div><header><b>WORD MISSION SCHLEMMI</b><span>${name}</span><span>${points()} Punkte</span><span aria-label="Verbleibende Leben">${'♥'.repeat(3-g.errors)}${'♡'.repeat(g.errors)}</span></header>
  <div class="hint">Geheimer Hinweis<strong>${g.hint}</strong>Gesucht: ${g.need} Begriffe</div>
  <div class="grid" lang="de">${g.cards.map((c,i)=>{const o=g.open.includes(i);return`<button class="c ${o?c.type:g.done&&c.type==='t'?'miss':''}${i===g.open[g.open.length-1]?' last':''}" data-i="${i}" ${o||g.done?'disabled':''}>${c.w}</button>`}).join('')}</div>
  <p>Gefunden: ${g.hits}/${g.need}</p><progress max="${g.need}" value="${g.hits}"></progress>
- ${g.mode==='multi'?(g.done?result():'')+Multi.table()+(g.done?Multi.starts():'')+back:g.done?result():`<div class="row"><button data-a="restart">Neustart</button><button data-a="menu">Menü</button></div>`}`)}
-function result(){const g=G;return`<div class="hint" role="status"><strong>${g.won?'Mission gewonnen':'Mission verloren'}</strong>${g.points} Punkte, ${g.hits} Treffer, ${g.errors} Fehlversuche<br>Zeit: ${g.time} s. Bestleistung: ${S.best} Punkte</div>${g.mode==='multi'?'':(g.mode==='daily'?'':btn('next','Nächste Mission'))+back}`}
+ ${g.mode==='multi'?(g.done?result():'')+Multi.table()+(g.done?Multi.starts():''):g.done?result():`<div class="row"><button data-a="restart">Neustart</button><button data-a="menu">Menü</button></div>`}`)}
+function result(){const g=G;return`<div class="hint" role="status"><strong>${g.won?'Mission gewonnen':g.timeout?'Zeit abgelaufen':'Mission verloren'}</strong>${g.points} Punkte, ${g.hits} Treffer, ${g.errors} Fehlversuche<br>Zeit: ${g.time} s. Bestleistung: ${S.best} Punkte</div>${g.mode==='multi'?'':(g.mode==='daily'?'':btn('next','Nächste Mission'))+back}`}
 function finish(){const g=G;g.points=score(g);S.played++;S.total+=g.points;g.won?S.won++:S.lost++;S.best=Math.max(S.best,g.points);
  if(g.mode==='campaign'&&g.won)S.level++;
  if(g.mode==='endless'){S.runs.score+=g.points;S.endlessBest=Math.max(S.endlessBest,S.runs.score);g.won?S.runs.level++:S.runs={score:0,level:1}}
@@ -169,14 +196,16 @@ function finish(){const g=G;g.points=score(g);S.played++;S.total+=g.points;g.won
  delete S.games[g.mode]}
 const pages={
  help:()=>`<h1>So geht’s</h1><h3>Allein</h3><p>1. „Mission starten“ tippen und den Hinweis lesen.</p><p>2. Tippe auf die Wörter, die dazu passen.</p><p>3. Grün ist ein Treffer. Grau und Orange kosten ein Leben, Rot kostet zwei. Du hast drei Leben.</p><h3>Duell mit Freunden</h3><p>1. Alle öffnen das Spiel und wählen „Duell mit Freunden“.</p><p>2. Einer eröffnet einen Raum und sagt den Code an.</p><p>3. Die anderen geben den Code ein und treten bei.</p><p>4. Jeder gibt sein Alter ein. Das Spielfeld passt sich an: Bis 10 Jahre: 3 leichte Wörter. 11 bis 16: 4 mittlere. Ab 17: 4 bis 5. Alle können gleich viele Punkte holen (höchstens 700).</p><p>5. Der Gastgeber wählt 3, 5, 7 oder 10 Runden. Die nächste Runde geht erst los, wenn alle fertig sind. Am Ende gewinnt, wer insgesamt die meisten Punkte hat, bei Gleichstand der Schnellere.</p><p>Der Gastgeber sollte das Spiel offen lassen und das Handy nicht sperren.</p>${back}`,
- rules:()=>`<h1>Regeln</h1><p>Finde unter 25 Karten die Begriffe, die zum Hinweis passen.</p><p>Grün: Treffer. Grau (neutral) und Orange (Fehlbegriff): 1 Fehlversuch. Rot (gefährlich): 2 Fehlversuche. Bei 3 Fehlversuchen ist die Mission verloren.</p><p>Punkte: 100 je Treffer, minus 50 je Fehlversuch. Bei Sieg: 100 je Schwierigkeitsstufe, 200 ohne Fehler, 100 bei höchstens einem Zug mehr als nötig.</p><p>Allein wird es mit jedem Level-Abschnitt schwieriger. Bis 10 Jahre: Level 1–5 drei leichte Wörter, 6–10 drei mittlere, ab 11 vier mittlere. 11 bis 16: Level 1–5 vier mittlere, 6–10 vier schwere, ab 11 fünf schwere. Ab 17: Level 1–15 vier mittlere, 16–30 vier schwere, ab 31 fünf schwere. Im Duell zählt: bis 500 Punkte für den Anteil gefundener Wörter, minus 100 je Fehlversuch, plus 200 ohne Fehler.</p><p>Die Tagesmission ist für alle gleich und kann einmal pro Tag gespielt werden.</p>${back}`,
+ rules:()=>`<h1>Regeln</h1><p>Finde unter 25 Karten die Begriffe, die zum Hinweis passen.</p><p>Grün: Treffer. Grau (neutral) und Orange (Fehlbegriff): 1 Fehlversuch. Rot (gefährlich): 2 Fehlversuche. Bei 3 Fehlversuchen ist die Mission verloren.</p><p>Punkte: 100 je Treffer, minus 50 je Fehlversuch. Bei Sieg: 100 je Schwierigkeitsstufe, 200 ohne Fehler, 100 bei höchstens einem Zug mehr als nötig.</p><p>Allein wird es mit jedem Level-Abschnitt schwieriger. Bis 10 Jahre: Level 1–5 drei leichte Wörter, 6–10 drei mittlere, ab 11 vier mittlere. 11 bis 16: Level 1–5 vier mittlere, 6–10 vier schwere, ab 11 fünf schwere. Ab 17: Level 1–15 vier mittlere, 16–30 vier schwere, ab 31 fünf schwere. Im Duell zählt: bis 500 Punkte für den Anteil gefundener Wörter, minus 100 je Fehlversuch, plus 200 ohne Fehler.</p><p>Jede Runde hat ein Zeitlimit (60, 90 oder 120 Sekunden, einstellbar). Ist die Zeit um, ist die Runde verloren. Die letzten 10 Sekunden hört man.</p><p>Die Tagesmission ist für alle gleich und kann einmal pro Tag gespielt werden.</p>${back}`,
  stats:()=>`<h1>Statistik</h1>${[['Aktuelles Level',S.level],['Gesamtpunkte',S.total],['Gespielt',S.played],['Gewonnen',S.won],['Verloren',S.lost],['Beste Mission',S.best],['Endlos-Highscore',S.endlessBest],['Tagesmission heute',S.daily[Daily.today()]?(S.daily[Daily.today()].won?'gewonnen':'verloren'):'offen']].map(x=>`<p>${x[0]}: <b>${x[1]}</b></p>`).join('')}${back}`,
- settings:()=>`<h1>Einstellungen</h1>${btn('sound','Ton: '+(S.settings.sound?'an':'aus'))}${btn('motion','Animationen: '+(S.settings.motion?'an':'aus'))}${btn('reset','Spielstand löschen')}${back}`};
+ settings:()=>`<h1>Einstellungen</h1>${btn('sound','Ton: '+(S.settings.sound?'an':'aus'))}${btn('motion','Animationen: '+(S.settings.motion?'an':'aus'))}${btn('limit',limitText())}${btn('reset','Spielstand löschen')}${back}`};
 let sure=false;
 $.onclick=e=>{const b=e.target.closest('button');if(!b)return;const a=b.dataset.a;
  if(b.dataset.i){const t=Game.pick(G,+b.dataset.i);if(!t)return;beep(t==='t'?880:t==='g'?110:220);if(G.mode==='multi')Multi.report();else{if(G.done)finish();save()}return draw()}
- if(a!=='reset')sure=false;
- if(a==='menu')menu();else if(a==='age')ageForm('');else if(a==='saveage'){const n=Number(document.getElementById('ag').value);
+ if(a!=='reset')sure=false;if(!b.dataset.i)beep(520,.05);
+ if(a==='limit'){S.settings.limit={60:90,90:120,120:60}[S.settings.limit||90];save();return Multi.me?Multi.show():view(pages.settings())}
+ if(a==='quit'){if(b.dataset.sure)menu();else{b.dataset.sure=1;b.textContent='Wirklich verlassen? Nochmal tippen'}return}
+ if(a==='menu')menu();else if(a==='kick')Multi.kick();else if(a==='age')ageForm('');else if(a==='saveage'){const n=Number(document.getElementById('ag').value);
   if(!Age.valid(n)){b.nextElementSibling.textContent='Bitte ein Alter von 4 bis 99 eingeben.';return}
   if(n!==S.age){S.age=n;delete S.games.campaign;delete S.games.endless;save()}b.dataset.next?play(b.dataset.next):menu()}else if(a==='multi')Multi.form();else if(a==='create'||a==='join')Multi.open(a==='create');else if(a==='mnext')Multi.start();else if(/^m\d+$/.test(a))Multi.start(+a.slice(1));else if(['campaign','daily','endless'].includes(a))play(a);
  else if(a==='next')play(G.mode);
@@ -185,7 +214,62 @@ $.onclick=e=>{const b=e.target.closest('button');if(!b)return;const a=b.dataset.
  else if(a==='sound'||a==='motion'){S.settings[a]=!S.settings[a];save();view(pages.settings())}
  else if(a==='reset'){if(!sure){sure=true;b.textContent='Wirklich löschen? Nochmal tippen'}else{S=Store.fresh();save();menu()}}
  else if(pages[a])view(pages[a]())};
-setInterval(()=>{if(G&&!G.done&&!document.hidden){G.time++;save()}},1000);
+const clock=n=>'⏱ '+Math.floor(n/60)+':'+String(n%60).padStart(2,'0');
+const limitText=()=>'Zeit pro Runde: '+(S.settings.limit||90)+' s';
+function tick(){const g=G;if(!g||g.done)return;const lim=g.limit||90;
+ if(g.mode==='multi'&&g.t0)g.time=Math.min(lim,Math.floor((Date.now()-g.t0)/1000));else{if(document.hidden)return;g.time++}
+ const left=Math.max(0,lim-g.time),el=document.getElementById('clock');if(el){el.textContent=clock(left);if(left<=10)el.classList.add('low')}
+ if(!left){g.done=g.timeout=true;beep(150,.8);if(g.mode==='multi')Multi.report();else finish();save();return draw()}
+ if(left<=10)beep(left<=3?1320:990,.15);save()}
+setInterval(tick,1000);
 Gen.data={"Tiere": [["BAUERNHOF", "KUH", "SCHWEIN", "HUHN", "ZIEGE", "ESEL"], ["SAFARI", "LÖWE", "ZEBRA", "GIRAFFE", "ELEFANT", "NASHORN"], ["INSEKT", "AMEISE", "BIENE", "WESPE", "KÄFER", "LIBELLE"], ["NAGETIER", "MAUS", "BIBER", "HAMSTER", "RATTE", "BIBERRATTE"], ["POLARGEBIET", "PINGUIN", "EISBÄR", "WALROSS", "ROBBE", "RENTIER"], ["REPTIL", "ECHSE", "NATTER", "KROKODIL", "LEGUAN", "GECKO"], ["VOGEL", "ADLER", "AMSEL", "SPECHT", "STORCH", "UHU"], ["TARNUNG", "CHAMÄLEON", "MOTTE", "FLUNDER", "TINTENFISCH", "STABHEUSCHRECKE"], ["SCHLAUHEIT", "FUCHS", "EULE", "RABE", "DELFIN", "KRAKE"], ["WINTERSCHLAF", "IGEL", "DACHS", "MURMELTIER", "FLEDERMAUS", "SIEBENSCHLÄFER"]], "Essen": [["OBST", "APFEL", "BIRNE", "KIRSCHE", "PFLAUME", "MANGO"], ["GEMÜSE", "KAROTTE", "GURKE", "BROKKOLI", "LAUCH", "SPINAT"], ["BÄCKEREI", "BROT", "BREZEL", "SEMMEL", "KIPFERL", "STRUDEL"], ["GETRÄNK", "SAFT", "KAFFEE", "TEE", "LIMONADE", "KAKAO"], ["GEWÜRZ", "PFEFFER", "ZIMT", "CURRY", "PAPRIKA", "NELKE"], ["MILCHPRODUKT", "KÄSE", "BUTTER", "JOGHURT", "QUARK", "SAHNE"], ["ITALIEN", "PIZZA", "PASTA", "RISOTTO", "PESTO", "TIRAMISU"], ["SCHÄRFE", "CHILI", "INGWER", "SENF", "KREN", "RETTICH"], ["GÄRUNG", "BIER", "WEIN", "HEFE", "SAUERKRAUT", "ESSIG"], ["FEST", "TORTE", "KEKS", "PUNSCH", "BRATEN", "LEBKUCHEN"]], "Haus": [["MÖBEL", "TISCH", "SESSEL", "SCHRANK", "REGAL", "SOFA"], ["KÜCHE", "HERD", "PFANNE", "TOPF", "SPÜLE", "TOASTER"], ["BADEZIMMER", "WANNE", "DUSCHE", "SEIFE", "HANDTUCH", "ZAHNBÜRSTE"], ["WERKZEUG", "HAMMER", "ZANGE", "SÄGE", "BOHRER", "FEILE"], ["SCHLAF", "BETT", "KISSEN", "DECKE", "PYJAMA", "WECKER"], ["BELEUCHTUNG", "LAMPE", "KERZE", "LATERNE", "LUSTER", "FACKEL"], ["PUTZEN", "BESEN", "EIMER", "LAPPEN", "SCHWAMM", "STAUBSAUGER"], ["ÖFFNUNG", "TÜR", "FENSTER", "LUKE", "TOR", "SCHLÜSSELLOCH"], ["SICHERHEIT", "SCHLOSS", "RIEGEL", "ALARM", "TRESOR", "ZAUN"], ["WÄRME", "OFEN", "HEIZUNG", "KAMIN", "TEPPICH", "WÄRMFLASCHE"]], "Verkehr": [["AUTO", "LENKRAD", "MOTOR", "REIFEN", "KUPPLUNG", "TANK"], ["EISENBAHN", "LOKOMOTIVE", "WAGGON", "GLEIS", "WEICHE", "SCHAFFNER"], ["FLUGHAFEN", "PILOT", "TERMINAL", "LANDEBAHN", "GEPÄCK", "TOWER"], ["FAHRRAD", "PEDAL", "SATTEL", "KLINGEL", "LENKER", "SPEICHE"], ["SCHIFF", "ANKER", "SEGEL", "RUDER", "KAPITÄN", "KOMBÜSE"], ["STRASSE", "AMPEL", "KREUZUNG", "TUNNEL", "GEHSTEIG", "KREISVERKEHR"], ["REISE", "KOFFER", "TICKET", "VISUM", "HOTEL", "LANDKARTE"], ["ORIENTIERUNG", "KOMPASS", "NAVI", "SCHILD", "LEUCHTTURM", "WEGWEISER"], ["GESCHWINDIGKEIT", "RAKETE", "TACHO", "SPRINTER", "RADAR", "RENNWAGEN"], ["ABSCHIED", "BAHNSTEIG", "WINKEN", "FÄHRE", "ABFLUG", "TASCHENTUCH"]], "Sport": [["FUSSBALL", "ELFMETER", "ABSEITS", "STÜRMER", "TORWART", "ECKBALL"], ["WINTERSPORT", "SKI", "RODEL", "SNOWBOARD", "BIATHLON", "EISLAUF"], ["TENNIS", "SCHLÄGER", "NETZ", "AUFSCHLAG", "SATZ", "VOLLEY"], ["TURNEN", "BARREN", "RECK", "MATTE", "SPAGAT", "SALTO"], ["KAMPFSPORT", "JUDO", "BOXEN", "KARATE", "RINGEN", "FECHTEN"], ["SIEG", "POKAL", "MEDAILLE", "PODEST", "LORBEER", "REKORD"], ["AUSDAUER", "MARATHON", "TRIATHLON", "JOGGEN", "RUDERN", "WANDERN"], ["SPIELREGEL", "PFIFF", "FOUL", "STRAFE", "SCHIEDSRICHTER", "SPERRE"], ["ZIEL", "SCHEIBE", "PFEIL", "BOGEN", "KEGEL", "DART"], ["TRAINING", "HANTEL", "PULS", "COACH", "SCHWEISS", "AUFWÄRMEN"]], "Musik": [["INSTRUMENT", "GEIGE", "FLÖTE", "TROMMEL", "HARFE", "TROMPETE"], ["KONZERT", "BÜHNE", "PUBLIKUM", "APPLAUS", "ZUGABE", "DIRIGENT"], ["GESANG", "CHOR", "ARIE", "REFRAIN", "SOPRAN", "STROPHE"], ["TANZ", "WALZER", "TANGO", "POLKA", "BALLETT", "SALSA"], ["NOTATION", "NOTE", "PAUSE", "VIOLINSCHLÜSSEL", "TAKT", "PARTITUR"], ["JAZZ", "SAXOFON", "SWING", "BLUES", "SOLO", "IMPROVISATION"], ["AUFNAHME", "MIKROFON", "STUDIO", "KOPFHÖRER", "ALBUM", "VERSTÄRKER"], ["OPER", "LIBRETTO", "TENOR", "OUVERTÜRE", "LOGE", "PRIMADONNA"], ["KLANG", "ECHO", "BASS", "AKKORD", "MELODIE", "HALL"], ["STIMMUNG", "GABEL", "SAITE", "WIRBEL", "GEHÖR", "DUR"]], "Medizin": [["KÖRPER", "ARM", "BEIN", "BAUCH", "RÜCKEN", "SCHULTER"], ["GESICHT", "NASE", "MUND", "KINN", "WANGE", "STIRN"], ["ORGAN", "HERZ", "LUNGE", "LEBER", "NIERE", "MAGEN"], ["SPITAL", "ARZT", "PFLEGER", "STATION", "SKALPELL", "RÖNTGEN"], ["ERKÄLTUNG", "HUSTEN", "SCHNUPFEN", "FIEBER", "NIESEN", "HALSWEH"], ["SKELETT", "RIPPE", "SCHÄDEL", "WIRBELSÄULE", "KNOCHEN", "BECKEN"], ["APOTHEKE", "TABLETTE", "SALBE", "REZEPT", "TROPFEN", "PFLASTER"], ["SINNE", "AUGE", "OHR", "ZUNGE", "HAUT", "TASTEN"], ["HEILUNG", "KUR", "NARBE", "GIPS", "SCHONUNG", "IMPFUNG"], ["UNRUHE", "LAMPENFIEBER", "GÄNSEHAUT", "HERZKLOPFEN", "ZITTERN", "SEUFZER"]], "Natur": [["GEBIRGE", "GIPFEL", "TAL", "GLETSCHER", "FELS", "ALM"], ["WETTER", "REGEN", "HAGEL", "NEBEL", "STURM", "DONNER"], ["WALD", "TANNE", "MOOS", "PILZ", "FARN", "LICHTUNG"], ["WELTALL", "PLANET", "KOMET", "GALAXIE", "MOND", "METEOR"], ["GEWÄSSER", "TEICH", "BACH", "LAGUNE", "OZEAN", "WEIHER"], ["WÜSTE", "DÜNE", "OASE", "KAKTUS", "SAND", "DÜRRE"], ["BLUME", "ROSE", "TULPE", "VEILCHEN", "LILIE", "ASTER"], ["VULKAN", "LAVA", "ASCHE", "KRATER", "MAGMA", "ERUPTION"], ["DÄMMERUNG", "ABENDROT", "ZWIELICHT", "MORGENGRAUEN", "HORIZONT", "SCHATTEN"], ["VERGÄNGLICHKEIT", "LAUB", "SCHNEEFLOCKE", "BLÜTE", "TAU", "REGENBOGEN"]], "Arbeit": [["BÜRO", "AKTE", "DRUCKER", "STEMPEL", "LOCHER", "ORDNER"], ["SCHULE", "TAFEL", "KREIDE", "LEHRER", "ZEUGNIS", "PAUSENHOF"], ["COMPUTER", "TASTATUR", "BILDSCHIRM", "PROGRAMM", "DATEI", "SERVER"], ["BAUSTELLE", "KRAN", "BETON", "GERÜST", "ZIEGEL", "POLIER"], ["GELD", "MÜNZE", "KONTO", "BANK", "ZINSEN", "WÄHRUNG"], ["GERICHT", "RICHTER", "ANWALT", "URTEIL", "ZEUGE", "PARAGRAF"], ["POST", "BRIEF", "PAKET", "BRIEFMARKE", "BOTE", "ABSENDER"], ["FÜHRUNG", "CHEF", "PLANUNG", "TEAM", "ENTSCHEIDUNG", "DELEGIEREN"], ["VERHANDLUNG", "VERTRAG", "ANGEBOT", "KOMPROMISS", "HANDSCHLAG", "FRIST"], ["GEHEIMNIS", "CODE", "SIEGEL", "SPION", "FLÜSTERN", "TARNNAME"]], "Kultur": [["MÄRCHEN", "HEXE", "PRINZ", "ZWERG", "FEE", "DRACHE"], ["RITTER", "BURG", "LANZE", "RÜSTUNG", "TURNIER", "KNAPPE"], ["ZIRKUS", "CLOWN", "ZELT", "MANEGE", "AKROBAT", "JONGLEUR"], ["KUNST", "PINSEL", "LEINWAND", "STATUE", "GALERIE", "STAFFELEI"], ["BUCH", "SEITE", "KAPITEL", "ROMAN", "AUTOR", "LESEZEICHEN"], ["ÄGYPTEN", "PYRAMIDE", "PHARAO", "MUMIE", "SPHINX", "PAPYRUS"], ["PIRATEN", "SCHATZ", "PAPAGEI", "AUGENKLAPPE", "SÄBEL", "FLAGGE"], ["THEATER", "KULISSE", "VORHANG", "MASKE", "REGIE", "SOUFFLEUSE"], ["MYTHOS", "ZEUS", "ORAKEL", "ZYKLOP", "PEGASUS", "OLYMP"], ["ILLUSION", "ZAUBERER", "SPIEGEL", "TRAUM", "FATAMORGANA", "HOLOGRAMM"]]};
-menu();
+Object.assign(Gen.data,{"Kleidung": [["HOSE", "JEANS", "SHORTS", "LATZHOSE", "LEGGINGS", "GÜRTEL"], ["SCHUH", "STIEFEL", "SANDALE", "PANTOFFEL", "SNEAKER", "PUMPS"], ["KOPFBEDECKUNG", "HUT", "MÜTZE", "HELM", "KAPPE", "TURBAN"], ["OBERTEIL", "HEMD", "PULLOVER", "BLUSE", "WESTE", "TRIKOT"], ["SCHMUCK", "KETTE", "RING", "ARMBAND", "BROSCHE", "DIADEM"], ["NÄHEN", "NADEL", "FADEN", "SCHERE", "KNOPF", "FINGERHUT"], ["TRACHT", "DIRNDL", "LEDERHOSE", "JANKER", "SCHÜRZE", "HAFERLSCHUH"], ["ELEGANZ", "FRACK", "KRAWATTE", "SMOKING", "ZYLINDER", "MANSCHETTE"]], "Welt": [["STADT", "WIEN", "PARIS", "LONDON", "ROM", "BERLIN"], ["LAND", "FRANKREICH", "JAPAN", "BRASILIEN", "KANADA", "INDIEN"], ["FLUSS", "DONAU", "NIL", "AMAZONAS", "RHEIN", "THEMSE"], ["ERDTEIL", "EUROPA", "AFRIKA", "ASIEN", "AMERIKA", "AUSTRALIEN"], ["ÖSTERREICH", "TIROL", "SALZBURG", "WACHAU", "PRATER", "GROSSGLOCKNER"], ["INSEL", "MALLORCA", "KRETA", "ISLAND", "KUBA", "SIZILIEN"], ["WAHRZEICHEN", "EIFFELTURM", "KOLOSSEUM", "STEPHANSDOM", "BIG-BEN", "FREIHEITSSTATUE"], ["FERNWEH", "SAFARIHUT", "POSTKARTE", "SOUVENIR", "FERIEN", "RUCKSACK"]], "Spielzeug": [["SPIELZEUG", "PUPPE", "TEDDY", "KREISEL", "JOJO", "BAUKLOTZ"], ["BRETTSPIEL", "WÜRFEL", "SPIELFIGUR", "SCHACH", "MÜHLE", "DAME"], ["KARTENSPIEL", "JOKER", "ASS", "TRUMPF", "SCHNAPSEN", "TAROCK"], ["SPIELPLATZ", "SCHAUKEL", "RUTSCHE", "WIPPE", "SANDKASTEN", "KLETTERGERÜST"], ["BASTELN", "KLEBER", "BUNTSTIFT", "KNETE", "SCHABLONE", "GLITZER"], ["RUMMEL", "KARUSSELL", "ACHTERBAHN", "RIESENRAD", "AUTODROM", "ZUCKERWATTE"], ["RÄTSEL", "PUZZLE", "SUDOKU", "LABYRINTH", "QUIZ", "KNOBELEI"], ["GLÜCK", "LOTTO", "KLEEBLATT", "HUFEISEN", "JACKPOT", "ROULETTE"]], "Stoffe": [["METALL", "EISEN", "KUPFER", "SILBER", "ZINN", "BLEI"], ["EDELSTEIN", "DIAMANT", "RUBIN", "SMARAGD", "SAPHIR", "OPAL"], ["MATERIAL", "HOLZ", "GLAS", "PLASTIK", "GUMMI", "PAPIER"], ["TEXTILIE", "SEIDE", "WOLLE", "LEINEN", "SAMT", "FILZ"], ["GEFÄSS", "VASE", "KRUG", "FASS", "SCHÜSSEL", "AMPHORE"], ["FARBE", "BLAU", "GELB", "VIOLETT", "ORANGE", "TÜRKIS"], ["HÄRTE", "GRANIT", "STAHL", "MARMOR", "BASALT", "KERAMIK"], ["GLANZ", "CHROM", "PERLMUTT", "LACK", "KRISTALL", "POLITUR"]], "Zeit": [["MONAT", "JÄNNER", "APRIL", "AUGUST", "OKTOBER", "MÄRZ"], ["WOCHE", "MONTAG", "DIENSTAG", "FREITAG", "SAMSTAG", "SONNTAG"], ["UHR", "ZEIGER", "ZIFFERBLATT", "PENDEL", "SANDUHR", "KUCKUCKSUHR"], ["JAHRESZEIT", "FRÜHLING", "SOMMER", "HERBST", "WINTER", "ERNTEZEIT"], ["WEIHNACHTEN", "CHRISTKIND", "KRIPPE", "ADVENTKRANZ", "ENGEL", "BESCHERUNG"], ["OSTERN", "OSTEREI", "PALMKATZERL", "OSTERLAMM", "NEST", "RATSCHE"], ["SILVESTER", "FEUERWERK", "BLEIGIESSEN", "COUNTDOWN", "SEKT", "MITTERNACHT"], ["VERGANGENHEIT", "ARCHIV", "FOSSIL", "RUINE", "CHRONIK", "ERINNERUNG"]], "Forschung": [["LABOR", "PIPETTE", "PETRISCHALE", "MIKROSKOP", "REAGENZGLAS", "BRENNER"], ["MATHEMATIK", "ZAHL", "BRUCH", "FORMEL", "GLEICHUNG", "WURZEL"], ["GEOMETRIE", "KREIS", "DREIECK", "QUADRAT", "WINKEL", "ZYLINDERFORM"], ["ELEKTRIZITÄT", "KABEL", "BATTERIE", "STECKDOSE", "SICHERUNG", "GENERATOR"], ["CHEMIE", "SÄURE", "SAUERSTOFF", "MOLEKÜL", "ELEMENT", "REAKTION"], ["ERFINDUNG", "GLÜHBIRNE", "TELEFON", "DAMPFMASCHINE", "BUCHDRUCK", "PATENT"], ["MESSEN", "LINEAL", "WAAGE", "THERMOMETER", "MASSBAND", "STOPPUHR"], ["TECHNIK", "ROBOTER", "SATELLIT", "DROHNE", "SENSOR", "ZAHNRAD"]]});
+const DKEY='wordMission.duel';
+const baseStarts=Multi.starts,baseTable=Multi.table;
+Object.assign(Multi,{timer:0,live:{},
+ keep(){if(!this.me)return;try{localStorage.setItem(DKEY,JSON.stringify({t:Date.now(),host:this.host,code:this.code,name:this.name,me:this.me,players:this.players,round:this.round,num:this.num,total:this.total,seed:this.seed,last:this.last,g:G&&G.mode==='multi'?G:null}))}catch(e){}},
+ leave(){if(this.me){if(this.host)this.all({t:'end'});else if(this.up&&this.up.open)this.up.send({t:'bye'});try{localStorage.removeItem(DKEY)}catch(e){}}
+  const p=this.peer;if(p)setTimeout(()=>p.destroy(),300);clearTimeout(this.timer);this.timer=0;
+  this.peer=this.up=this.me=this.last=null;this.conns=[];this.live={};this.players={};this.round=this.num=this.total=0;this.msg=''},
+ open(host){const val=i=>document.getElementById(i).value.trim();
+  const name=val('nm')||'Agent',code=host?String(100+Math.floor(Math.random()*900)):val('cd'),age=Number(val('ag'));
+  this.leave();this.name=name;this.code=code;this.host=host;
+  if(!Age.valid(age))return this.fail('Bitte gib dein Alter ein (4 bis 99).');S.age=age;save();
+  if(typeof Peer==='undefined')return this.fail('Keine Verbindung möglich. Bitte Internet prüfen und Seite neu laden.');
+  if(!/^\d{3}$/.test(code))return this.fail('Der Raumcode hat 3 Zahlen.');
+  this.key='p'+Math.random().toString(36).slice(2);view(`<p>Verbinde …</p>${this.leaveBtn}`);this.connect()},
+ retry(){if(this.timer)return;const p=this.peer;this.peer=this.up=null;this.conns=[];this.live={};if(p)p.destroy();
+  if(this.host)for(const k in this.players)if(k!=='host')this.players[k].off=true;
+  this.timer=setTimeout(()=>{this.timer=0;this.connect()},3000)},
+ connect(){const p=this.peer=this.host?new Peer(this.id(this.code)):new Peer();
+  p.on('error',()=>{if(p!==this.peer)return;if(this.me)this.retry();else this.fail('Verbindung fehlgeschlagen. Code prüfen oder neu versuchen.')});
+  p.on('disconnected',()=>{if(p===this.peer&&!p.destroyed)p.reconnect()});
+  p.on('open',()=>{if(p!==this.peer)return;
+   if(this.host){if(!this.me){this.me='host';this.players={host:this.blank(this.name)}}this.sync();return}
+   const c=this.up=p.connect(this.id(this.code),{reliable:true});
+   c.on('open',()=>{this.me=this.key;const x=this.players[this.me];
+    c.send({t:'hello',name:this.name,key:this.key,round:this.round,p:x&&{hits:x.hits,errors:x.errors,points:x.points,time:x.time,done:x.done}})});
+   c.on('data',d=>{if(p===this.peer)this.fromHost(d)});
+   c.on('close',()=>{if(p===this.peer)this.retry()})});
+  if(this.host)p.on('connection',c=>{let k;this.conns.push(c);
+   c.on('data',d=>{if(p!==this.peer)return;
+    if(d.t==='hello'){k=String(d.key);this.live[k]=c;const old=this.players[k];
+     if(!old)this.join(c,String(d.name).slice(0,12),k);
+     else{old.off=false;if(d.round===this.round&&d.p)Object.assign(old,d.p);else if(this.last)c.send(this.last)}}
+    else if(d.t==='bye')delete this.players[k];
+    else if(d.t==='u'&&d.round===this.round&&this.players[k])Object.assign(this.players[k],d.p);
+    this.sync()});
+   c.on('close',()=>{this.conns=this.conns.filter(x=>x!==c);if(this.live[k]===c&&this.players[k]){this.players[k].off=true;this.sync()}})})},
+ join(c,name,k){const over=this.over(),p=this.players[k]=this.blank(name);if(over)p.done=true;else if(this.last)c.send(this.last)},
+ fromHost(d){if(d.t==='list'){this.players=d.players;this.num=d.num;this.total=d.total;this.round=d.round;this.show()}else if(d.t==='start')this.begin(d);else if(d.t==='end')this.fail('Der Raum wurde geschlossen.')},
+ kick(){for(const k in this.players)if(this.players[k].off)delete this.players[k];this.sync()},
+ table(){const off=Object.values(this.players).filter(p=>p.off).map(p=>this.esc(p.name));return baseTable.call(this)+(off.length?`<p>Nicht verbunden: ${off.join(', ')}</p>`:'')},
+ starts(){return(this.host&&this.ready()?btn('limit',limitText()):'')+(this.host&&Object.values(this.players).some(p=>p.off&&!p.done)?btn('kick','Nicht verbundene Spieler entfernen'):'')+baseStarts.call(this)}});
+addEventListener('pagehide',()=>Multi.keep());
+function boot(){let d;try{d=JSON.parse(localStorage.getItem(DKEY))}catch(e){}
+ if(d&&Date.now()-d.t<3*3600e3&&typeof Peer!=='undefined'){const{g,t,...state}=d;Object.assign(Multi,state);if(!d.host)Multi.key=d.me;
+  else for(const k in Multi.players)if(k!=='host')Multi.players[k].off=true;
+  G=g;Multi.show();Multi.connect()}
+ else if(S.screen&&S.games[S.screen])play(S.screen);else menu()}
+boot();
 </script></body></html>
